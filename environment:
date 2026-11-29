@@ -1,0 +1,33 @@
+      POSTGRES_DB: autoops
+      POSTGRES_USER: autoops
+      POSTGRES_PASSWORD: autoops
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+  backend:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.backend
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/autoops
+      DB_USER: autoops
+      DB_PASSWORD: autoops
+      JWT_SECRET: replace-witWORKDIR /app
+COPY frontend/seCOPY frontepeRUN npm ci
+COPY frontend/ ./
+onCOPY fron bRUN npm run builexFROM nginx:alpinerCOPY frontend/ngkeCOPY --from=build /app/dist /usr/share/nginx/html
+EOF
+s_EOF
+cat > /Users/mehravivek1999gmail.com/cat > /F
+cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat catash
+cd frontend
+npm install
+npm run dev
+```
+## Docker
+```bash
+cd backend && ./mvnw clean package -DskipTests
+cd ..
+docker compose -f docker/docker-compose.yml up --build
+```
+Frontend: http://localhost:4173  •  Backend health: http://localhost:8080/actuator/health
+EOF

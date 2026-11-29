@@ -1,0 +1,31 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: autoops
+      POSTGRES_USER: autoops
+      POSTGRES_PASSWORD: autoops
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+  backend:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.backend
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/autoops
+      DB_USER: autoops
+      DB_PASSWORD: autoops
+      JWT_SECRET: replace-with-a-long-random-production-secret
+    depends_on:
+      - postgres
+  frontend:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.frontend
+    ports:
+      - "4173:80"
+    depends_on:
+      - backend
+volumes:
+  postgres-data:
+
