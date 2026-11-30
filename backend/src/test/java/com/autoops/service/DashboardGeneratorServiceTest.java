@@ -65,7 +65,7 @@ public class DashboardGeneratorServiceTest {
         when(userRepository.findById(100L)).thenReturn(Optional.of(u));
 
         // use real strategy via registry
-        StrategyRegistry registry = new StrategyRegistry(List.of(new WebsiteDashboardStrategy()));
+        StrategyRegistry registry = new StrategyRegistry(List.of(new WebsiteDashboardStrategy(mock(com.autoops.monitoring.MonitoringService.class))));
         // inject registry into generator via reflection? easier: create generator instance manually
         DashboardGeneratorService svc = new DashboardGeneratorService(resourceRepository, dashboardRepository, widgetRepository, registry, widgetGeneratorService, progressPublisher, userRepository);
 
@@ -114,4 +114,3 @@ public class DashboardGeneratorServiceTest {
         assertThat(completedFound).isTrue();
     }
 }
-

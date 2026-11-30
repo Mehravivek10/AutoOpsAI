@@ -26,7 +26,8 @@ class ResourceServiceTest {
         repo = mock(ResourceRepository.class);
         validationService = mock(ResourceValidationService.class);
         generatorService = mock(DashboardGeneratorService.class);
-        resourceService = new ResourceService(repo, validationService, generatorService);
+        resourceService = new ResourceService(repo, validationService, generatorService,
+                mock(com.autoops.monitoring.MonitoringService.class));
     }
 
     @Test
@@ -52,4 +53,3 @@ class ResourceServiceTest {
         verify(generatorService, times(1)).generateForResource(saved.getId());
     }
 }
-

@@ -15,16 +15,22 @@ public class ApiMonitor implements Monitor {
     public Observable<Metric> monitor(ResourceEntity resource, int intervalSeconds) {
         return Observable.interval(0, Math.max(1, intervalSeconds), TimeUnit.SECONDS)
                 .observeOn(Schedulers.io())
-                .flatMap(tick -> {
+                .flatMap(tick -> Observable.fromCallable(() -> HttpProbe.probe(resource.getResourceUrl(), true)))
+                .flatMap(result -> {
                     Map<String, Object> meta = new HashMap<>();
                     meta.put("url", resource.getResourceUrl());
-                    Metric respTime = new Metric(resource.getId(), "RESPONSE_TIME", 200.0, Instant.now(), meta);
-                    Metric statusCode = new Metric(resource.getId(), "STATUS_CODE", 200.0, Instant.now(), meta);
-                    Metric availability = new Metric(resource.getId(), "AVAILABILITY", 99.5, Instant.now(), meta);
-                    Metric errorRate = new Metric(resource.getId(), "ERROR_RATE", 0.5, Instant.now(), meta);
-                    return Observable.fromArray(respTime, statusCode, availability, errorRate);
+                    meta.put("statusCode", result.statusCode());
+                    meta.put("timestamp", result.timestamp().toString());
+                    if (result.error() != null) meta.put("error", result.error());
+
+                    double availability = result.success() ? 100.0 : 0.0;
+                    double errorRate = result.success() ? 0.0 : 100.0;
+                    Metric respTime = new Metric(resource.getId(), "RESPONSE_TIME", (double) result.latencyMs(), result.timestamp(), meta);
+                    Metric statusCode = new Metric(resource.getId(), "STATUS_CODE", (double) result.statusCode(), result.timestamp(), meta);
+                    Metric availabilityMetric = new Metric(resource.getId(), "AVAILABILITY", availability, result.timestamp(), meta);
+                    Metric errorRateMetric = new Metric(resource.getId(), "ERROR_RATE", errorRate, result.timestamp(), meta);
+                    return Observable.fromArray(respTime, statusCode, availabilityMetric, errorRateMetric);
                 })
-                .retry();
+                .retry(3);
     }
 }
-

@@ -18,6 +18,7 @@ public class MetricPersistenceService {
     public MetricEntity persistMetric(Metric metric) {
         MetricEntity e = new MetricEntity();
         e.setResourceId(metric.getResourceId());
+        e.setDashboardId(metric.getDashboardId());
         e.setMetricType(metric.getMetricType());
         e.setMetricValue(metric.getValue());
         if (metric.getMetadata() != null) {
@@ -32,4 +33,3 @@ public class MetricPersistenceService {
         return e;
     }
 }
-

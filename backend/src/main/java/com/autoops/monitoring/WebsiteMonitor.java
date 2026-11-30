@@ -4,7 +4,6 @@ import com.autoops.entity.ResourceEntity;
 import io.reactivex.rxjava3.core.Observable;
 import io.reactivex.rxjava3.schedulers.Schedulers;
 
-import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -18,17 +17,21 @@ public class WebsiteMonitor implements Monitor {
     public Observable<Metric> monitor(ResourceEntity resource, int intervalSeconds) {
         return Observable.interval(0, Math.max(1, intervalSeconds), TimeUnit.SECONDS)
                 .observeOn(Schedulers.io())
-                .flatMap(tick -> {
-                    // In production, perform real HTTP checks. Here we simulate with random/deterministic data.
+                .flatMap(tick -> Observable.fromCallable(() -> HttpProbe.probe(resource.getResourceUrl(), false)))
+                .flatMap(result -> {
                     Map<String, Object> meta = new HashMap<>();
                     meta.put("url", resource.getResourceUrl());
-                    Metric uptime = new Metric(resource.getId(), "UPTIME", 1.0, Instant.now(), meta);
-                    Metric latency = new Metric(resource.getId(), "LATENCY", 120.0, Instant.now(), meta);
-                    Metric availability = new Metric(resource.getId(), "AVAILABILITY", 99.9, Instant.now(), meta);
-                    return Observable.fromArray(uptime, latency, availability);
+                    meta.put("statusCode", result.statusCode());
+                    meta.put("timestamp", result.timestamp().toString());
+                    if (result.error() != null) meta.put("error", result.error());
+
+                    double up = result.success() ? 1.0 : 0.0;
+                    double availability = result.success() ? 100.0 : 0.0;
+                    Metric uptime = new Metric(resource.getId(), "UPTIME", up, result.timestamp(), meta);
+                    Metric latency = new Metric(resource.getId(), "LATENCY", (double) result.latencyMs(), result.timestamp(), meta);
+                    Metric availabilityMetric = new Metric(resource.getId(), "AVAILABILITY", availability, result.timestamp(), meta);
+                    return Observable.fromArray(uptime, latency, availabilityMetric);
                 })
-                .retry() // simple retry on error; production should use backoff
-                ;
+                .retry(3);
     }
 }
-

@@ -13,5 +13,5 @@ import java.util.UUID;
 public interface DashboardRepository extends JpaRepository<DashboardEntity, UUID> {
     Page<DashboardEntity> findByUserId(Long userId, Pageable pageable);
     List<DashboardEntity> findByResourceId(UUID resourceId);
+    List<DashboardEntity> findByResourceIdAndUserId(UUID resourceId, Long userId);
 }
-

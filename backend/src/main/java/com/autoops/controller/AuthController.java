@@ -27,8 +27,7 @@ public class AuthController {
 
     @PostMapping("/refresh")
     public ResponseEntity<AuthDTOs.TokenRefreshResponse> refresh(@RequestBody AuthDTOs.TokenRefreshRequest req) {
-        String token = authService.refreshAccessToken(req.getRefreshToken());
-        return ResponseEntity.ok(new AuthDTOs.TokenRefreshResponse(token));
+        return ResponseEntity.ok(authService.refreshAccessToken(req.getRefreshToken()));
     }
 
     @PostMapping("/logout")
@@ -37,4 +36,3 @@ public class AuthController {
         return ResponseEntity.noContent().build();
     }
 }
-

@@ -5,6 +5,7 @@ import com.autoops.constants.ResourceType;
 import com.autoops.constants.WidgetType;
 import com.autoops.entity.DashboardEntity;
 import com.autoops.entity.ResourceEntity;
+import com.autoops.monitoring.MonitoringService;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -12,6 +13,12 @@ import java.util.List;
 
 @Component
 public class ApiDashboardStrategy implements DashboardGenerationStrategy {
+
+    private final MonitoringService monitoringService;
+
+    public ApiDashboardStrategy(MonitoringService monitoringService) {
+        this.monitoringService = monitoringService;
+    }
 
     @Override
     public boolean supports(ResourceType resourceType) {
@@ -48,11 +55,10 @@ public class ApiDashboardStrategy implements DashboardGenerationStrategy {
 
     @Override
     public void initializeMonitoring(DashboardEntity dashboard) {
-        // placeholder for monitoring setup for API
+        monitoringService.startForResource(dashboard.getResourceId());
     }
 
     private String widgetConfig(WidgetType type) {
         return String.format("{\"type\":\"%s\"}", type.name());
     }
 }
-

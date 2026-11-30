@@ -27,8 +27,8 @@ public class DashboardController {
 
     @PostMapping("/generate/{resourceId}")
     public ResponseEntity<ApiResponse<?>> generate(@PathVariable UUID resourceId) {
-        // verify current user owns resource? generator will validate during orchestration
-        generatorService.generateForResource(resourceId);
+        var user = authUtil.getCurrentUser().orElseThrow();
+        generatorService.generateForResource(resourceId, user.getId());
         return ResponseEntity.ok(ApiResponse.ok("Dashboard generation started", new DashboardDTOs.DashboardCreationResponse(null, "Queued")));
     }
 
@@ -41,7 +41,8 @@ public class DashboardController {
 
     @GetMapping("/resource/{resourceId}")
     public ResponseEntity<ApiResponse<?>> getByResource(@PathVariable UUID resourceId) {
-        var list = dashboardService.getByResource(resourceId);
+        var user = authUtil.getCurrentUser().orElseThrow();
+        var list = dashboardService.getByResource(resourceId, user.getId());
         return ResponseEntity.ok(ApiResponse.ok("", list));
     }
 
@@ -54,14 +55,15 @@ public class DashboardController {
 
     @PostMapping("/{dashboardId}/refresh")
     public ResponseEntity<ApiResponse<?>> refresh(@PathVariable UUID dashboardId) {
-        var resp = dashboardService.refresh(dashboardId);
+        var user = authUtil.getCurrentUser().orElseThrow();
+        var resp = dashboardService.refresh(dashboardId, user.getId());
         return ResponseEntity.ok(ApiResponse.ok(resp.getMessage(), resp));
     }
 
     @PostMapping("/{dashboardId}/regenerate")
     public ResponseEntity<ApiResponse<?>> regenerate(@PathVariable UUID dashboardId) {
-        var resp = dashboardService.regenerate(dashboardId);
+        var user = authUtil.getCurrentUser().orElseThrow();
+        var resp = dashboardService.regenerate(dashboardId, user.getId());
         return ResponseEntity.ok(ApiResponse.ok(resp.getMessage(), resp));
     }
 }
-

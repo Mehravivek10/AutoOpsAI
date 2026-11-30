@@ -9,12 +9,13 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 public class ApiDashboardStrategyTest {
 
     @Test
     public void supports_and_discover_and_generate() {
-        ApiDashboardStrategy s = new ApiDashboardStrategy();
+        ApiDashboardStrategy s = new ApiDashboardStrategy(mock(com.autoops.monitoring.MonitoringService.class));
         ResourceEntity r = TestFixtures.sampleApiResource(null, 11L);
 
         assertThat(s.supports(com.autoops.constants.ResourceType.API)).isTrue();

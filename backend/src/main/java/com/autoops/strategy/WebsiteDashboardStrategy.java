@@ -5,6 +5,7 @@ import com.autoops.constants.ResourceType;
 import com.autoops.constants.WidgetType;
 import com.autoops.entity.DashboardEntity;
 import com.autoops.entity.ResourceEntity;
+import com.autoops.monitoring.MonitoringService;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -12,6 +13,12 @@ import java.util.List;
 
 @Component
 public class WebsiteDashboardStrategy implements DashboardGenerationStrategy {
+
+    private final MonitoringService monitoringService;
+
+    public WebsiteDashboardStrategy(MonitoringService monitoringService) {
+        this.monitoringService = monitoringService;
+    }
 
     @Override
     public boolean supports(ResourceType resourceType) {
@@ -49,9 +56,8 @@ public class WebsiteDashboardStrategy implements DashboardGenerationStrategy {
 
     @Override
     public void initializeMonitoring(DashboardEntity dashboard) {
-        // placeholder for monitoring setup, e.g., register checks, start collectors
+        monitoringService.startForResource(dashboard.getResourceId());
     }
 
     // configuration builders are provided by WidgetConfigBuilder in util package
 }
-

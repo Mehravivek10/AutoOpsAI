@@ -2,6 +2,7 @@ package com.autoops.service;
 
 import com.autoops.constants.ResourceType;
 import com.autoops.exception.ValidationException;
+import com.autoops.monitoring.HttpProbe;
 import org.springframework.stereotype.Service;
 
 import java.net.URI;
@@ -26,12 +27,7 @@ public class ResourceValidationService {
     }
 
     private void validateUrl(String url) {
-        try {
-            URI uri = URI.create(url);
-            if (uri.getHost() == null) throw new ValidationException("Invalid URL");
-        } catch (Exception ex) {
-            throw new ValidationException("Invalid URL");
-        }
+        if (url == null || url.isBlank()) throw new ValidationException("Invalid URL");
+        HttpProbe.validateTarget(url);
     }
 }
-

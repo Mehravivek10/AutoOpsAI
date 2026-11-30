@@ -9,12 +9,13 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 public class WebsiteDashboardStrategyTest {
 
     @Test
     public void supports_and_discover_and_generate() {
-        WebsiteDashboardStrategy s = new WebsiteDashboardStrategy();
+        WebsiteDashboardStrategy s = new WebsiteDashboardStrategy(mock(com.autoops.monitoring.MonitoringService.class));
         ResourceEntity r = TestFixtures.sampleWebsiteResource(null, 10L);
 
         assertThat(s.supports(com.autoops.constants.ResourceType.WEBSITE)).isTrue();
@@ -32,4 +33,3 @@ public class WebsiteDashboardStrategyTest {
         assertThat(d.getStatus()).isEqualTo(com.autoops.constants.DashboardStatus.CREATING);
     }
 }
-

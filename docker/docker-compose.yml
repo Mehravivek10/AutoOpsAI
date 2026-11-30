@@ -2,22 +2,32 @@ services:
   postgres:
     image: postgres:16-alpine
     environment:
-      POSTGRES_DB: autoops
-      POSTGRES_USER: autoops
-      POSTGRES_PASSWORD: autoops
+      POSTGRES_DB: ${POSTGRES_DB:-autoops}
+      POSTGRES_USER: ${POSTGRES_USER:-autoops}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-autoops}
     volumes:
       - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-autoops} -d ${POSTGRES_DB:-autoops}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
   backend:
     build:
       context: ..
       dockerfile: docker/Dockerfile.backend
     environment:
-      DB_URL: jdbc:postgresql://postgres:5432/autoops
-      DB_USER: autoops
-      DB_PASSWORD: autoops
-      JWT_SECRET: replace-with-a-long-random-production-secret
+      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-autoops}
+      DB_USER: ${POSTGRES_USER:-autoops}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-autoops}
+      JWT_SECRET: ${JWT_SECRET:-replace-with-a-long-random-production-secret}
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+
   frontend:
     build:
       context: ..
@@ -25,7 +35,8 @@ services:
     ports:
       - "4173:80"
     depends_on:
-      - backend
+      backend:
+        condition: service_started
+
 volumes:
   postgres-data:
-

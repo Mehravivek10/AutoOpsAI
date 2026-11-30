@@ -7,6 +7,7 @@ import com.autoops.exception.ResourceNotFoundException;
 import com.autoops.exception.UnauthorizedException;
 import com.autoops.mapper.ResourceMapper;
 import com.autoops.repository.ResourceRepository;
+import com.autoops.monitoring.MonitoringService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
@@ -24,11 +25,13 @@ public class ResourceService {
     private final ResourceRepository repository;
     private final ResourceValidationService validationService;
     private final DashboardGeneratorService dashboardGeneratorService;
+    private final MonitoringService monitoringService;
 
-    public ResourceService(ResourceRepository repository, ResourceValidationService validationService, DashboardGeneratorService dashboardGeneratorService) {
+    public ResourceService(ResourceRepository repository, ResourceValidationService validationService, DashboardGeneratorService dashboardGeneratorService, MonitoringService monitoringService) {
         this.repository = repository;
         this.validationService = validationService;
         this.dashboardGeneratorService = dashboardGeneratorService;
+        this.monitoringService = monitoringService;
     }
 
     @Transactional
@@ -50,8 +53,12 @@ public class ResourceService {
     public ResourceDTOs.ResourceResponse update(UUID id, ResourceDTOs.UpdateResourceRequest req, Long userId, String principal) {
         ResourceEntity entity = repository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Resource not found"));
         if (!entity.getUserId().equals(userId)) throw new UnauthorizedException("Not authorized");
+        if (req.getResourceUrl() != null) validationService.validateCreate(entity.getResourceType(), req.getResourceUrl());
+        if (req.getMonitoringFrequency() != null && req.getMonitoringFrequency() < 10) throw new com.autoops.exception.ValidationException("Monitoring frequency must be at least 10 seconds");
         ResourceMapper.updateFromRequest(entity, req, principal);
         ResourceEntity saved = repository.save(entity);
+        monitoringService.stopForResource(saved.getId());
+        if (saved.getStatus() == ResourceStatus.ACTIVE) monitoringService.startForResource(saved.getId());
         log.info("Resource updated: id={} userId={}", saved.getId(), saved.getUserId());
         return ResourceMapper.toResponse(saved);
     }
@@ -61,6 +68,7 @@ public class ResourceService {
         ResourceEntity entity = repository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Resource not found"));
         if (!entity.getUserId().equals(userId)) throw new UnauthorizedException("Not authorized");
         repository.delete(entity);
+        monitoringService.stopForResource(id);
         log.info("Resource deleted: id={} userId={}", id, userId);
     }
 
@@ -85,6 +93,7 @@ public class ResourceService {
         entity.setStatus(ResourceStatus.ACTIVE);
         entity.setUpdatedBy(principal);
         ResourceEntity saved = repository.save(entity);
+        monitoringService.startForResource(saved.getId());
         log.info("Resource enabled: id={} userId={}", id, userId);
         return ResourceMapper.toResponse(saved);
     }
@@ -96,8 +105,8 @@ public class ResourceService {
         entity.setStatus(ResourceStatus.INACTIVE);
         entity.setUpdatedBy(principal);
         ResourceEntity saved = repository.save(entity);
+        monitoringService.stopForResource(id);
         log.info("Resource disabled: id={} userId={}", id, userId);
         return ResourceMapper.toResponse(saved);
     }
 }
-

@@ -43,9 +43,17 @@ public class DashboardGeneratorService {
     @Async
     @Transactional
     public void generateForResource(UUID resourceId) {
+        generateForResource(resourceId, null);
+    }
+
+    @Transactional
+    public void generateForResource(UUID resourceId, Long initiatingUserId) {
         log.info("Dashboard generation started for resourceId={}", resourceId);
         try {
             ResourceEntity resource = resourceRepository.findById(resourceId).orElseThrow(() -> new RuntimeException("Resource not found"));
+            if (initiatingUserId != null && !resource.getUserId().equals(initiatingUserId)) {
+                throw new com.autoops.exception.UnauthorizedException("Not authorized");
+            }
             // identify owner username for user-scoped websocket destination
             String username = userRepository.findById(resource.getUserId()).map(u -> u.getUsername()).orElse(null);
 
@@ -116,4 +124,3 @@ public class DashboardGeneratorService {
         return ev;
     }
 }
-

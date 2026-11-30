@@ -17,12 +17,18 @@ public class MetricCollector {
     private final MetricPersistenceService persistenceService;
     private final MonitoringEventPublisher eventPublisher;
     private final UUID resourceId;
+    private final UUID dashboardId;
     private final String username;
 
     private Disposable disposable;
 
     public MetricCollector(UUID resourceId, String username, MetricPersistenceService persistenceService, MonitoringEventPublisher eventPublisher) {
+        this(resourceId, null, username, persistenceService, eventPublisher);
+    }
+
+    public MetricCollector(UUID resourceId, UUID dashboardId, String username, MetricPersistenceService persistenceService, MonitoringEventPublisher eventPublisher) {
         this.resourceId = resourceId;
+        this.dashboardId = dashboardId;
         this.username = username;
         this.persistenceService = persistenceService;
         this.eventPublisher = eventPublisher;
@@ -33,6 +39,7 @@ public class MetricCollector {
                 .observeOn(Schedulers.io())
                 .subscribe(metric -> {
                     try {
+                        metric.setDashboardId(dashboardId);
                         persistenceService.persistMetric(metric);
                         // publish metric update to user
                         eventPublisher.publishMetricUpdate(username, metric.getResourceId(), null, metric.getMetricType(), metric.getValue());
@@ -46,4 +53,3 @@ public class MetricCollector {
         if (disposable != null && !disposable.isDisposed()) disposable.dispose();
     }
 }
-

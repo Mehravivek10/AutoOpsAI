@@ -1,11 +1,13 @@
 package com.autoops.monitoring;
 
+import com.autoops.constants.ResourceStatus;
 import com.autoops.entity.ResourceEntity;
 import com.autoops.repository.ResourceRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
+import jakarta.annotation.PostConstruct;
 import java.util.UUID;
 
 @Service
@@ -28,5 +30,14 @@ public class MonitoringService {
     public void stopForResource(UUID resourceId) {
         scheduler.stopMonitoring(resourceId);
     }
-}
 
+    @PostConstruct
+    public void restoreActiveCollectors() {
+        resourceRepository.findAll().stream()
+                .filter(resource -> resource.getStatus() == ResourceStatus.ACTIVE)
+                .forEach(resource -> {
+                    try { scheduler.startMonitoring(resource); }
+                    catch (Exception ex) { log.warn("Failed to restore monitoring for resource {}", resource.getId(), ex); }
+                });
+    }
+}
