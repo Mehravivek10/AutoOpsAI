@@ -6,10 +6,10 @@ import Button from '@mui/material/Button'
 
 const ResourceOnboarding = () => {
   return (
-    <Container maxWidth="md">
-      <Box py={6}>
-        <Typography variant="h2">Onboard a Resource</Typography>
-        <Typography variant="body1" mt={2} color="textSecondary">
+    <Container maxWidth="md" sx={{ py: 8 }}>
+      <Box>
+        <Typography variant="h2">Onboard a resource</Typography>
+        <Typography variant="body1" mt={2} color="text.secondary">
           Start by selecting resource type (Website, API). The platform will analyze and
           generate dashboards automatically.
         </Typography>
@@ -23,4 +23,3 @@ const ResourceOnboarding = () => {
 }
 
 export default ResourceOnboarding
-

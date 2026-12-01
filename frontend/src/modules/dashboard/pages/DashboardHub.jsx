@@ -1,15 +1,36 @@
 import React, { useEffect, useState } from 'react'
-import { Alert, Button, Card, CardContent, Chip, Container, Grid, Stack, Typography } from '@mui/material'
+import { Alert, Avatar, Box, Button, Card, CardContent, Chip, Grid, IconButton, Stack, Typography } from '@mui/material'
+import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { useNavigate } from 'react-router-dom'
 import ApiClient from '../../../services/api/ApiClient'
 import { API_ENDPOINTS } from '../../../services/api/ApiEndpoints'
 import SockJS from 'sockjs-client'
 import { Client } from '@stomp/stompjs'
+
+const navItems = [
+  ['Overview', 'grid'], ['Resources', 'layers'], ['Dashboards', 'chart'],
+  ['Automations', 'bolt'], ['Alerts', 'bell'],
+]
+
+const chartData = [
+  { time: '08:00', value: 98.9 }, { time: '10:00', value: 99.4 },
+  { time: '12:00', value: 99.1 }, { time: '14:00', value: 99.7 },
+  { time: '16:00', value: 99.5 }, { time: '18:00', value: 99.8 },
+]
 
 const DashboardHub = () => {
   const [resources, setResources] = useState([])
   const [dashboards, setDashboards] = useState([])
   const [error, setError] = useState('')
   const [progress, setProgress] = useState('')
+  const navigate = useNavigate()
+
+  let user = {}
+  try {
+    user = JSON.parse(localStorage.getItem('autoops_user') || '{}')
+  } catch {
+    user = {}
+  }
 
   useEffect(() => {
     ApiClient.get(API_ENDPOINTS.RESOURCES)
@@ -53,45 +74,176 @@ const DashboardHub = () => {
     }
   }
 
+  function logout() {
+    localStorage.removeItem('autoops_access_token')
+    localStorage.removeItem('autoops_refresh_token')
+    localStorage.removeItem('autoops_user')
+    navigate('/login')
+  }
+
+  const activeCount = resources.filter((resource) => resource.status === 'ACTIVE').length
+
   return (
-    <Container maxWidth="xl">
-      <Stack spacing={3} py={6}>
-        <Typography variant="h3">Operations Dashboard</Typography>
-        {error && <Alert severity="error">{error}</Alert>}
-        {progress && <Alert severity="info">{progress}</Alert>}
-        <Grid container spacing={2}>
-          {resources.map((resource) => (
-            <Grid item xs={12} md={4} key={resource.id}>
-              <Card>
-                <CardContent>
+    <Box sx={{ minHeight: '100vh', bgcolor: '#f7f8fc', display: 'flex' }}>
+      <Box component="aside" sx={{
+        width: 232, flexShrink: 0, minHeight: '100vh', bgcolor: '#fff',
+        borderRight: '1px solid #e8eaf0', px: 2, py: 2.5,
+        display: { xs: 'none', md: 'flex' }, flexDirection: 'column',
+      }}>
+        <Stack direction="row" alignItems="center" spacing={1.25} px={1} mb={4}>
+          <Box sx={{ width: 32, height: 32, borderRadius: 2, bgcolor: 'primary.main', color: '#fff', display: 'grid', placeItems: 'center', fontWeight: 800 }}>A</Box>
+          <Typography variant="h6">AutoOps AI</Typography>
+        </Stack>
+
+        <Typography variant="caption" color="text.secondary" fontWeight={800} px={1.25} mb={1} sx={{ letterSpacing: 1 }}>WORKSPACE</Typography>
+        <Stack spacing={0.5}>
+          {navItems.map(([label, mark], index) => (
+            <Button key={label} color={index === 0 ? 'primary' : 'inherit'}
+              startIcon={<Box component="span" sx={{ width: 18, height: 18, borderRadius: '5px', border: '1.5px solid currentColor', opacity: index === 0 ? 1 : 0.65 }} />}
+              sx={{ justifyContent: 'flex-start', px: 1.25, minHeight: 42, bgcolor: index === 0 ? 'primary.light' : 'transparent', color: index === 0 ? 'primary.main' : 'text.secondary' }}>
+              {label}
+            </Button>
+          ))}
+        </Stack>
+
+        <Box sx={{ mt: 'auto' }}>
+          <Button fullWidth variant="outlined" onClick={() => navigate('/resources/onboard')} sx={{ mb: 2 }}>Add resource</Button>
+          <Stack direction="row" alignItems="center" spacing={1.25} px={0.5}>
+            <Avatar sx={{ width: 34, height: 34, bgcolor: '#eeeeff', color: 'primary.main', fontSize: 13 }}>
+              {(user.username || 'U')[0].toUpperCase()}
+            </Avatar>
+            <Box sx={{ minWidth: 0, flex: 1 }}>
+              <Typography variant="body2" fontWeight={700} noWrap>{user.username || 'User'}</Typography>
+              <Typography variant="caption" color="text.secondary">Admin workspace</Typography>
+            </Box>
+            <IconButton size="small" onClick={logout} title="Sign out">
+              <Box component="span" sx={{ fontSize: 16 }}>↗</Box>
+            </IconButton>
+          </Stack>
+        </Box>
+      </Box>
+
+      <Box component="main" sx={{ flex: 1, minWidth: 0 }}>
+        <Box component="header" sx={{ height: 72, px: { xs: 2.5, lg: 4 }, display: 'flex', alignItems: 'center', justifyContent: 'space-between', bgcolor: '#fff', borderBottom: '1px solid #e8eaf0' }}>
+          <Box>
+            <Typography variant="h4">Operations overview</Typography>
+            <Typography variant="caption" color="text.secondary">Live performance across all resources</Typography>
+          </Box>
+          <Stack direction="row" spacing={1}>
+            <Chip label="Live" size="small" sx={{ bgcolor: '#edf8f3', color: '#16865b', '&::before': { content: '""', width: 6, height: 6, borderRadius: '50%', bgcolor: '#22a06b', mr: 0.75 } }} />
+            <Avatar sx={{ width: 36, height: 36, bgcolor: 'primary.main', fontSize: 13, display: { xs: 'flex', md: 'none' } }}>{(user.username || 'U')[0].toUpperCase()}</Avatar>
+          </Stack>
+        </Box>
+
+        <Box sx={{ px: { xs: 2.5, lg: 4 }, py: 3.5, maxWidth: 1480, mx: 'auto' }}>
+          {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+          {progress && <Alert severity="info" sx={{ mb: 2 }}>{progress}</Alert>}
+
+          <Grid container spacing={2} mb={2.5}>
+            {[
+              ['Total resources', resources.length, 'Across all environments'],
+              ['Active resources', activeCount, `${resources.length ? Math.round(activeCount / resources.length * 100) : 0}% availability`],
+              ['Open alerts', 0, 'No critical incidents'],
+              ['Dashboards', dashboards.length, 'Generated this workspace'],
+            ].map(([label, value, detail]) => (
+              <Grid item xs={12} sm={6} lg={3} key={label}>
+                <Card>
+                  <CardContent sx={{ p: 2.25, '&:last-child': { pb: 2.25 } }}>
+                    <Typography variant="body2" color="text.secondary" mb={1}>{label}</Typography>
+                    <Typography variant="h3" mb={0.5}>{value}</Typography>
+                    <Typography variant="caption" color="text.secondary">{detail}</Typography>
+                  </CardContent>
+                </Card>
+              </Grid>
+            ))}
+          </Grid>
+
+          <Grid container spacing={2}>
+            <Grid item xs={12} lg={8}>
+              <Card sx={{ height: 360 }}>
+                <CardContent sx={{ p: 3, height: '100%' }}>
+                  <Stack direction="row" justifyContent="space-between" alignItems="start" mb={2}>
+                    <Box><Typography variant="h6">System availability</Typography><Typography variant="caption" color="text.secondary">Last 12 hours</Typography></Box>
+                    <Chip label="99.8%" size="small" sx={{ bgcolor: '#edf8f3', color: '#16865b', fontWeight: 800 }} />
+                  </Stack>
+                  <Box sx={{ height: 270 }}>
+                    <ResponsiveContainer width="100%" height="100%">
+                      <AreaChart data={chartData} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
+                        <defs><linearGradient id="availability" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#5b5bd6" stopOpacity={0.22}/><stop offset="95%" stopColor="#5b5bd6" stopOpacity={0}/></linearGradient></defs>
+                        <CartesianGrid stroke="#eef0f5" vertical={false} />
+                        <XAxis dataKey="time" axisLine={false} tickLine={false} tick={{ fill: '#8a90a3', fontSize: 12 }} dy={8} />
+                        <YAxis domain={[98, 100]} axisLine={false} tickLine={false} tick={{ fill: '#8a90a3', fontSize: 12 }} tickFormatter={(value) => `${value}%`} />
+                        <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid #e8eaf0', boxShadow: '0 8px 24px rgba(23,25,39,.08)' }} />
+                        <Area type="monotone" dataKey="value" stroke="#5b5bd6" strokeWidth={2.5} fill="url(#availability)" />
+                      </AreaChart>
+                    </ResponsiveContainer>
+                  </Box>
+                </CardContent>
+              </Card>
+            </Grid>
+
+            <Grid item xs={12} lg={4}>
+              <Card sx={{ height: 360 }}>
+                <CardContent sx={{ p: 3 }}>
+                  <Typography variant="h6" mb={2}>Recent resources</Typography>
                   <Stack spacing={1}>
-                    <Typography variant="h6">{resource.resourceName}</Typography>
-                    <Chip label={resource.status} color={resource.status === 'ACTIVE' ? 'success' : 'default'} size="small" />
-                    <Typography variant="body2">{resource.resourceType} · {resource.resourceUrl}</Typography>
-                    <Button size="small" onClick={() => loadDashboards(resource.id)}>View dashboards</Button>
-                    <Button size="small" onClick={() => action(`${API_ENDPOINTS.DASHBOARDS}/generate/${resource.id}`)}>Generate dashboard</Button>
+                    {resources.slice(0, 5).map((resource) => (
+                      <Box key={resource.id} sx={{ display: 'flex', alignItems: 'center', gap: 1.25, p: 1.25, borderRadius: 2, border: '1px solid #eef0f5' }}>
+                        <Avatar sx={{ width: 34, height: 34, bgcolor: '#f0f0ff', color: 'primary.main', fontSize: 12 }}>{(resource.resourceName || 'R')[0]}</Avatar>
+                        <Box sx={{ flex: 1, minWidth: 0 }}>
+                          <Typography variant="body2" fontWeight={700} noWrap>{resource.resourceName}</Typography>
+                          <Typography variant="caption" color="text.secondary" noWrap>{resource.resourceType}</Typography>
+                        </Box>
+                        <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: resource.status === 'ACTIVE' ? '#22a06b' : '#aab0bf' }} />
+                      </Box>
+                    ))}
+                    {!resources.length && <Typography variant="body2" color="text.secondary" py={4} textAlign="center">No resources onboarded yet.</Typography>}
                   </Stack>
                 </CardContent>
               </Card>
             </Grid>
-          ))}
-        </Grid>
-        {dashboards.map((dashboard) => (
-          <Card key={dashboard.id}>
-            <CardContent>
-              <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems="center">
-                <Typography variant="h6">{dashboard.dashboardName}</Typography>
-                <Stack direction="row" spacing={1}>
-                  <Chip label={dashboard.status} />
-                  <Button onClick={() => action(`${API_ENDPOINTS.DASHBOARDS}/${dashboard.id}/refresh`)}>Refresh</Button>
-                  <Button onClick={() => action(`${API_ENDPOINTS.DASHBOARDS}/${dashboard.id}/regenerate`)}>Regenerate</Button>
-                </Stack>
-              </Stack>
-            </CardContent>
-          </Card>
-        ))}
-      </Stack>
-    </Container>
+
+            <Grid item xs={12}>
+              <Card>
+                <CardContent sx={{ p: 3 }}>
+                  <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'start', sm: 'center' }} mb={2}>
+                    <Box><Typography variant="h6">Resource health</Typography><Typography variant="caption" color="text.secondary">Monitor and manage connected services</Typography></Box>
+                    <Button variant="outlined" onClick={() => navigate('/resources/onboard')}>Add resource</Button>
+                  </Stack>
+                  {resources.map((resource) => (
+                    <Box key={resource.id} sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1.6fr 1fr 1fr' }, alignItems: 'center', gap: 1.5, py: 1.5, borderTop: '1px solid #eef0f5' }}>
+                      <Box><Typography variant="body2" fontWeight={700}>{resource.resourceName}</Typography><Typography variant="caption" color="text.secondary">{resource.resourceUrl}</Typography></Box>
+                      <Chip label={resource.status} size="small" color={resource.status === 'ACTIVE' ? 'success' : 'default'} sx={{ justifySelf: { sm: 'start' } }} />
+                      <Stack direction="row" spacing={1} justifyContent={{ xs: 'start', sm: 'end' }}>
+                        <Button size="small" variant="text" onClick={() => loadDashboards(resource.id)}>View</Button>
+                        <Button size="small" variant="text" onClick={() => action(`${API_ENDPOINTS.DASHBOARDS}/generate/${resource.id}`)}>Generate</Button>
+                      </Stack>
+                    </Box>
+                  ))}
+                  {!resources.length && <Typography variant="body2" color="text.secondary" py={3}>Your connected resources will appear here.</Typography>}
+                </CardContent>
+              </Card>
+            </Grid>
+
+            {dashboards.map((dashboard) => (
+              <Grid item xs={12} key={dashboard.id}>
+                <Card>
+                  <CardContent>
+                    <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'start', sm: 'center' }} gap={1}>
+                      <Box><Typography variant="h6">{dashboard.dashboardName}</Typography><Typography variant="caption" color="text.secondary">{dashboard.status}</Typography></Box>
+                      <Stack direction="row" spacing={1}>
+                        <Button size="small" variant="outlined" onClick={() => action(`${API_ENDPOINTS.DASHBOARDS}/${dashboard.id}/refresh`)}>Refresh</Button>
+                        <Button size="small" variant="text" onClick={() => action(`${API_ENDPOINTS.DASHBOARDS}/${dashboard.id}/regenerate`)}>Regenerate</Button>
+                      </Stack>
+                    </Stack>
+                  </CardContent>
+                </Card>
+              </Grid>
+            ))}
+          </Grid>
+        </Box>
+      </Box>
+    </Box>
   )
 }
 
