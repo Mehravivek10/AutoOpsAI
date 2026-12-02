@@ -7,7 +7,21 @@ Full-stack resource monitoring and dashboard generation platform.
 cd backend
 ./mvnw spring-boot:run
 ```
-Configure PostgreSQL with `DB_URL`, `DB_USER`, and `DB_PASSWORD`.
+Configure PostgreSQL with `DB_URL`, `DB_USER`, and `DB_PASSWORD`. Flyway applies schema migrations on startup.
+
+## Connecting real data
+AutoOps monitors public HTTP/JSON endpoints and stores endpoint health plus numeric JSON values in PostgreSQL. Create an account, open **Add resource**, select a preset, and connect it. Metrics begin collecting when the resource is created; polling frequency is configurable (minimum 10 seconds).
+
+Public API examples:
+- [Open-Meteo](https://open-meteo.com/en/docs): live weather observations/forecast; the Delhi preset is available in onboarding. Review its attribution and usage terms before production use.
+- [GitHub REST API](https://docs.github.com/en/rest): public repository metadata; unauthenticated requests are rate limited.
+- [REST Countries](https://restcountries.com/): country metadata, including population and area.
+- [World Bank Open Data API](https://datahelpdesk.worldbank.org/knowledgebase/articles/889392): country indicators such as population and GDP, including the India population preset in onboarding.
+
+The current connector stores numeric JSON values as `DATA_*` metric rows, with their JSON path, source URL, and unit in metadata. Health metrics are stored separately. Read them with authenticated endpoints:
+`GET /api/metrics/resource/{resourceId}` and `GET /api/metrics/resource/{resourceId}/summary`.
+
+For downloaded CSV or larger historical datasets, add a dedicated import pipeline rather than registering the file URL as a monitor; CSV ingestion is not implemented yet.
 
 ## Frontend
 ```bash
@@ -23,4 +37,3 @@ cd backend && ./mvnw clean package -DskipTests
 cd ..
 docker compose -f docker/docker-compose.yml up --build
 ```
-

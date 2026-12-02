@@ -21,6 +21,7 @@ public class MetricPersistenceService {
         e.setDashboardId(metric.getDashboardId());
         e.setMetricType(metric.getMetricType());
         e.setMetricValue(metric.getValue());
+        e.setCreatedAt(metric.getTimestamp());
         if (metric.getMetadata() != null) {
             try {
                 com.fasterxml.jackson.databind.ObjectMapper om = new com.fasterxml.jackson.databind.ObjectMapper();

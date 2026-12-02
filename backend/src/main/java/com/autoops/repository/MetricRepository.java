@@ -11,5 +11,6 @@ import java.util.UUID;
 public interface MetricRepository extends JpaRepository<MetricEntity, UUID> {
     List<MetricEntity> findByResourceId(UUID resourceId);
     List<MetricEntity> findByDashboardId(UUID dashboardId);
+    List<MetricEntity> findTop100ByResourceIdOrderByCreatedAtDesc(UUID resourceId);
+    long countByResourceId(UUID resourceId);
 }
-

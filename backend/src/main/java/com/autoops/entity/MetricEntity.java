@@ -29,7 +29,7 @@ public class MetricEntity {
     @Column(name = "metric_value")
     private Double metricValue;
 
-    @Column(name = "metadata", columnDefinition = "jsonb")
+    @Column(name = "metadata", columnDefinition = "text")
     private String metadata;
 
     @CreatedDate
@@ -51,4 +51,3 @@ public class MetricEntity {
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
 }
-
