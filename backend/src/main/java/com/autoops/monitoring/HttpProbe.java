@@ -7,11 +7,14 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 
 public final class HttpProbe {
     private static final Duration TIMEOUT = Duration.ofSeconds(5);
+    private static final int MAX_RESPONSE_BYTES = 1_048_576;
 
     private HttpProbe() {}
 
@@ -53,21 +56,27 @@ public final class HttpProbe {
                     .header("User-Agent", "AutoOpsAI-Monitor/1.0");
             HttpRequest request = getRequest ? builder.GET().build() : builder.method("HEAD", HttpRequest.BodyPublishers.noBody()).build();
 
-            HttpResponse<Void> response = HttpClient.newBuilder()
+            HttpResponse<InputStream> response = HttpClient.newBuilder()
                     .followRedirects(HttpClient.Redirect.NEVER)
                     .connectTimeout(TIMEOUT)
                     .build()
-                    .send(request, HttpResponse.BodyHandlers.discarding());
+                    .send(request, HttpResponse.BodyHandlers.ofInputStream());
 
             long elapsed = Duration.ofNanos(System.nanoTime() - started).toMillis();
             int status = response.statusCode();
             boolean success = status >= 200 && status < 400;
-            return new ProbeResult(status, elapsed, success, null, Instant.now());
+            String body = "";
+            try (InputStream stream = response.body()) {
+                if (getRequest && success) {
+                    body = new String(stream.readNBytes(MAX_RESPONSE_BYTES), StandardCharsets.UTF_8);
+                }
+            }
+            return new ProbeResult(status, elapsed, success, null, Instant.now(), body);
         } catch (Exception ex) {
             long elapsed = Duration.ofNanos(System.nanoTime() - started).toMillis();
-            return new ProbeResult(0, elapsed, false, ex.getClass().getSimpleName(), Instant.now());
+            return new ProbeResult(0, elapsed, false, ex.getClass().getSimpleName(), Instant.now(), "");
         }
     }
 
-    public record ProbeResult(int statusCode, long latencyMs, boolean success, String error, Instant timestamp) {}
+    public record ProbeResult(int statusCode, long latencyMs, boolean success, String error, Instant timestamp, String responseBody) {}
 }

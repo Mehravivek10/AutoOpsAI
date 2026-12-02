@@ -1,4 +1,3 @@
-import React from 'react'
 import { Button, Container, Stack, Typography, Box, Card, CardContent, Grid, AppBar, Toolbar, Chip } from '@mui/material'
 import { Link as RouterLink } from 'react-router-dom'
 import ROUTES from '../routes/RouteConstants'

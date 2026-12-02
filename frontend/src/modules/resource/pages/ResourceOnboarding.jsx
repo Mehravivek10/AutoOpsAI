@@ -1,23 +1,91 @@
-import React from 'react'
-import Container from '@mui/material/Container'
-import Typography from '@mui/material/Typography'
-import Box from '@mui/material/Box'
-import Button from '@mui/material/Button'
+import { useState } from 'react'
+import { Alert, Box, Button, Card, CardContent, Container, Grid, MenuItem, Stack, TextField, Typography } from '@mui/material'
+import { useNavigate } from 'react-router-dom'
+import ApiClient from '../../../services/api/ApiClient'
+import { API_ENDPOINTS } from '../../../services/api/ApiEndpoints'
+
+const presets = [
+  { name: 'Open-Meteo Weather', type: 'API', url: 'https://api.open-meteo.com/v1/forecast?latitude=28.6139&longitude=77.2090&current=temperature_2m,relative_humidity_2m', source: 'Open data weather API' },
+  { name: 'GitHub Public Repository', type: 'API', url: 'https://api.github.com/repos/github/docs', source: 'Public GitHub API' },
+  { name: 'REST Countries', type: 'API', url: 'https://restcountries.com/v3.1/all', source: 'Open country dataset' },
+  { name: 'World Bank India Population', type: 'API', url: 'https://api.worldbank.org/v2/country/IND/indicator/SP.POP.TOTL?format=json&per_page=5', source: 'World Bank Open Data API' },
+]
 
 const ResourceOnboarding = () => {
+  const navigate = useNavigate()
+  const [resourceName, setResourceName] = useState('')
+  const [resourceType, setResourceType] = useState('API')
+  const [resourceUrl, setResourceUrl] = useState('')
+  const [monitoringFrequency, setMonitoringFrequency] = useState(60)
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  function selectPreset(preset) {
+    setResourceName(preset.name)
+    setResourceType(preset.type)
+    setResourceUrl(preset.url)
+  }
+
+  async function submit(event) {
+    event.preventDefault()
+    setError('')
+    setSaving(true)
+    try {
+      await ApiClient.post(API_ENDPOINTS.RESOURCES, { resourceName, resourceType, resourceUrl, monitoringFrequency })
+      navigate('/dashboard')
+    } catch (err) {
+      setError(err.response?.data?.error || 'Unable to onboard the resource')
+    } finally {
+      setSaving(false)
+    }
+  }
+
   return (
-    <Container maxWidth="md" sx={{ py: 8 }}>
-      <Box>
-        <Typography variant="h2">Onboard a resource</Typography>
-        <Typography variant="body1" mt={2} color="text.secondary">
-          Start by selecting resource type (Website, API). The platform will analyze and
-          generate dashboards automatically.
-        </Typography>
-        <Box mt={4} display="flex" gap={2}>
-          <Button variant="contained">Onboard Website</Button>
-          <Button variant="outlined">Onboard API</Button>
+    <Container maxWidth="lg" sx={{ py: { xs: 4, md: 7 } }}>
+      <Stack spacing={4}>
+        <Box>
+          <Typography variant="h2">Onboard a resource</Typography>
+          <Typography variant="body1" mt={1.5} color="text.secondary" sx={{ maxWidth: 650 }}>
+            Connect a public website or API. AutoOps will validate the URL, generate a dashboard, and store live monitoring metrics in PostgreSQL.
+          </Typography>
         </Box>
-      </Box>
+
+        <Box>
+          <Typography variant="h6" mb={1.5}>Start with open data</Typography>
+          <Grid container spacing={2}>
+            {presets.map((preset) => (
+              <Grid item xs={12} sm={6} md={3} key={preset.name}>
+                <Card sx={{ height: '100%', cursor: 'pointer', '&:hover': { borderColor: 'primary.main' } }} onClick={() => selectPreset(preset)}>
+                  <CardContent sx={{ p: 2.5 }}>
+                    <Typography variant="caption" color="primary.main" fontWeight={800}>{preset.source}</Typography>
+                    <Typography variant="h6" mt={1}>{preset.name}</Typography>
+                    <Typography variant="caption" color="text.secondary" sx={{ wordBreak: 'break-all' }}>{preset.url}</Typography>
+                  </CardContent>
+                </Card>
+              </Grid>
+            ))}
+          </Grid>
+        </Box>
+
+        <Card component="form" onSubmit={submit} sx={{ maxWidth: 760 }}>
+          <CardContent sx={{ p: { xs: 2.5, md: 3.5 } }}>
+            <Stack spacing={2.5}>
+              {error && <Alert severity="error">{error}</Alert>}
+              <TextField label="Resource name" value={resourceName} onChange={(event) => setResourceName(event.target.value)} required />
+              <TextField select label="Resource type" value={resourceType} onChange={(event) => setResourceType(event.target.value)}>
+                <MenuItem value="API">API</MenuItem>
+                <MenuItem value="WEBSITE">Website</MenuItem>
+              </TextField>
+              <TextField label="Public URL" value={resourceUrl} onChange={(event) => setResourceUrl(event.target.value)} required helperText="Use a public http:// or https:// endpoint. Private and local network addresses are blocked." />
+              <TextField label="Monitoring interval (seconds)" type="number" inputProps={{ min: 10 }} value={monitoringFrequency} onChange={(event) => setMonitoringFrequency(Number(event.target.value))} required />
+              <Stack direction="row" spacing={1} justifyContent="flex-end">
+                <Button onClick={() => navigate('/dashboard')} color="inherit">Cancel</Button>
+                <Button type="submit" variant="contained" disabled={saving}>{saving ? 'Connecting...' : 'Connect resource'}</Button>
+              </Stack>
+            </Stack>
+          </CardContent>
+        </Card>
+      </Stack>
     </Container>
   )
 }

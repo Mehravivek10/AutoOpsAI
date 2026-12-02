@@ -7,5 +7,5 @@ public final class ApiPaths {
     public static final String AUTH = API + "/auth";
     public static final String RESOURCES = API + "/resources";
     public static final String DASHBOARDS = API + "/dashboards";
+    public static final String METRICS = API + "/metrics";
 }
-

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Alert, Avatar, Box, Button, Card, CardContent, Chip, Grid, IconButton, Stack, Typography } from '@mui/material'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useNavigate } from 'react-router-dom'
@@ -7,36 +7,51 @@ import { API_ENDPOINTS } from '../../../services/api/ApiEndpoints'
 import SockJS from 'sockjs-client'
 import { Client } from '@stomp/stompjs'
 
-const navItems = [
-  ['Overview', 'grid'], ['Resources', 'layers'], ['Dashboards', 'chart'],
-  ['Automations', 'bolt'], ['Alerts', 'bell'],
-]
+const navItems = ['Overview', 'Resources', 'Dashboards', 'Automations', 'Alerts']
 
-const chartData = [
-  { time: '08:00', value: 98.9 }, { time: '10:00', value: 99.4 },
-  { time: '12:00', value: 99.1 }, { time: '14:00', value: 99.7 },
-  { time: '16:00', value: 99.5 }, { time: '18:00', value: 99.8 },
-]
+function readUser() {
+  try {
+    return JSON.parse(localStorage.getItem('autoops_user') || '{}')
+  } catch {
+    return {}
+  }
+}
 
 const DashboardHub = () => {
   const [resources, setResources] = useState([])
   const [dashboards, setDashboards] = useState([])
+  const [metricData, setMetricData] = useState([])
+  const [requestedResourceId, setRequestedResourceId] = useState(null)
+  const selectedResourceId = requestedResourceId || resources[0]?.id || null
   const [error, setError] = useState('')
   const [progress, setProgress] = useState('')
   const navigate = useNavigate()
+  const user = readUser()
 
-  let user = {}
-  try {
-    user = JSON.parse(localStorage.getItem('autoops_user') || '{}')
-  } catch {
-    user = {}
-  }
+  const loadMetrics = useCallback(async (resourceId) => {
+    try {
+      const { data } = await ApiClient.get(`${API_ENDPOINTS.METRICS}/resource/${resourceId}`)
+      setMetricData(data.data || [])
+    } catch (err) {
+      setError(err.response?.data?.error || 'Failed to load metrics')
+    }
+  }, [])
 
   useEffect(() => {
     ApiClient.get(API_ENDPOINTS.RESOURCES)
       .then(({ data }) => setResources(data.data.content || []))
       .catch((err) => setError(err.response?.data?.error || 'Failed to load resources'))
   }, [])
+
+  useEffect(() => {
+    if (!selectedResourceId) return undefined
+    const firstLoad = window.setTimeout(() => loadMetrics(selectedResourceId), 0)
+    const timer = window.setInterval(() => loadMetrics(selectedResourceId), 15000)
+    return () => {
+      window.clearTimeout(firstLoad)
+      window.clearInterval(timer)
+    }
+  }, [loadMetrics, selectedResourceId])
 
   useEffect(() => {
     const accessToken = localStorage.getItem('autoops_access_token')
@@ -82,6 +97,35 @@ const DashboardHub = () => {
   }
 
   const activeCount = resources.filter((resource) => resource.status === 'ACTIVE').length
+  const chartData = metricData
+    .filter((metric) => metric.metricType === 'AVAILABILITY')
+    .slice(0, 24)
+    .reverse()
+    .map((metric) => ({
+      time: metric.createdAt
+        ? new Date(metric.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        : 'Now',
+      value: metric.metricValue ?? 0,
+    }))
+  const latestAvailability = chartData.length ? chartData[chartData.length - 1].value : null
+  const latestDataFields = []
+  const seenMetricTypes = new Set()
+  for (const metric of metricData) {
+    if (!metric.metricType?.startsWith('DATA_') || seenMetricTypes.has(metric.metricType)) continue
+    seenMetricTypes.add(metric.metricType)
+    let metadata
+    try {
+      metadata = JSON.parse(metric.metadata || '{}')
+    } catch {
+      metadata = {}
+    }
+    if (!metadata || typeof metadata !== 'object') metadata = {}
+    latestDataFields.push({
+      label: metadata.jsonPath?.replace(/^\$\./, '') || metric.metricType.replace(/^DATA_/, '').toLowerCase().replaceAll('_', '.'),
+      value: metric.metricValue,
+      unit: metadata.unit || '',
+    })
+  }
 
   return (
     <Box sx={{ minHeight: '100vh', bgcolor: '#f7f8fc', display: 'flex' }}>
@@ -97,7 +141,7 @@ const DashboardHub = () => {
 
         <Typography variant="caption" color="text.secondary" fontWeight={800} px={1.25} mb={1} sx={{ letterSpacing: 1 }}>WORKSPACE</Typography>
         <Stack spacing={0.5}>
-          {navItems.map(([label, mark], index) => (
+          {navItems.map((label, index) => (
             <Button key={label} color={index === 0 ? 'primary' : 'inherit'}
               startIcon={<Box component="span" sx={{ width: 18, height: 18, borderRadius: '5px', border: '1.5px solid currentColor', opacity: index === 0 ? 1 : 0.65 }} />}
               sx={{ justifyContent: 'flex-start', px: 1.25, minHeight: 42, bgcolor: index === 0 ? 'primary.light' : 'transparent', color: index === 0 ? 'primary.main' : 'text.secondary' }}>
@@ -164,7 +208,7 @@ const DashboardHub = () => {
                 <CardContent sx={{ p: 3, height: '100%' }}>
                   <Stack direction="row" justifyContent="space-between" alignItems="start" mb={2}>
                     <Box><Typography variant="h6">System availability</Typography><Typography variant="caption" color="text.secondary">Last 12 hours</Typography></Box>
-                    <Chip label="99.8%" size="small" sx={{ bgcolor: '#edf8f3', color: '#16865b', fontWeight: 800 }} />
+                    <Chip label={latestAvailability == null ? 'No data' : `${latestAvailability.toFixed(1)}%`} size="small" sx={{ bgcolor: '#edf8f3', color: '#16865b', fontWeight: 800 }} />
                   </Stack>
                   <Box sx={{ height: 270 }}>
                     <ResponsiveContainer width="100%" height="100%">
@@ -172,7 +216,7 @@ const DashboardHub = () => {
                         <defs><linearGradient id="availability" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#5b5bd6" stopOpacity={0.22}/><stop offset="95%" stopColor="#5b5bd6" stopOpacity={0}/></linearGradient></defs>
                         <CartesianGrid stroke="#eef0f5" vertical={false} />
                         <XAxis dataKey="time" axisLine={false} tickLine={false} tick={{ fill: '#8a90a3', fontSize: 12 }} dy={8} />
-                        <YAxis domain={[98, 100]} axisLine={false} tickLine={false} tick={{ fill: '#8a90a3', fontSize: 12 }} tickFormatter={(value) => `${value}%`} />
+                        <YAxis domain={[0, 100]} axisLine={false} tickLine={false} tick={{ fill: '#8a90a3', fontSize: 12 }} tickFormatter={(value) => `${value}%`} />
                         <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid #e8eaf0', boxShadow: '0 8px 24px rgba(23,25,39,.08)' }} />
                         <Area type="monotone" dataKey="value" stroke="#5b5bd6" strokeWidth={2.5} fill="url(#availability)" />
                       </AreaChart>
@@ -206,6 +250,36 @@ const DashboardHub = () => {
             <Grid item xs={12}>
               <Card>
                 <CardContent sx={{ p: 3 }}>
+                  <Typography variant="h6">Live data from API</Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    Numeric values extracted from the latest response
+                    {resources.find((resource) => resource.id === selectedResourceId)?.resourceName
+                      ? ` · ${resources.find((resource) => resource.id === selectedResourceId).resourceName}`
+                      : ''}
+                  </Typography>
+                  {latestDataFields.length ? (
+                    <Grid container spacing={1.5} mt={1}>
+                      {latestDataFields.slice(0, 12).map((field) => (
+                        <Grid item xs={12} sm={6} md={3} key={field.label}>
+                          <Box sx={{ p: 1.5, border: '1px solid #eef0f5', borderRadius: 2 }}>
+                            <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>{field.label}</Typography>
+                            <Typography variant="h6">{field.value ?? '—'}{field.unit ? ` ${field.unit}` : ''}</Typography>
+                          </Box>
+                        </Grid>
+                      ))}
+                    </Grid>
+                  ) : (
+                    <Typography variant="body2" color="text.secondary" py={2}>
+                      No numeric values collected yet. The first update arrives after the next monitoring interval.
+                    </Typography>
+                  )}
+                </CardContent>
+              </Card>
+            </Grid>
+
+            <Grid item xs={12}>
+              <Card>
+                <CardContent sx={{ p: 3 }}>
                   <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'start', sm: 'center' }} mb={2}>
                     <Box><Typography variant="h6">Resource health</Typography><Typography variant="caption" color="text.secondary">Monitor and manage connected services</Typography></Box>
                     <Button variant="outlined" onClick={() => navigate('/resources/onboard')}>Add resource</Button>
@@ -215,7 +289,7 @@ const DashboardHub = () => {
                       <Box><Typography variant="body2" fontWeight={700}>{resource.resourceName}</Typography><Typography variant="caption" color="text.secondary">{resource.resourceUrl}</Typography></Box>
                       <Chip label={resource.status} size="small" color={resource.status === 'ACTIVE' ? 'success' : 'default'} sx={{ justifySelf: { sm: 'start' } }} />
                       <Stack direction="row" spacing={1} justifyContent={{ xs: 'start', sm: 'end' }}>
-                        <Button size="small" variant="text" onClick={() => loadDashboards(resource.id)}>View</Button>
+                        <Button size="small" variant="text" onClick={() => { setRequestedResourceId(resource.id); loadDashboards(resource.id) }}>View</Button>
                         <Button size="small" variant="text" onClick={() => action(`${API_ENDPOINTS.DASHBOARDS}/generate/${resource.id}`)}>Generate</Button>
                       </Stack>
                     </Box>
