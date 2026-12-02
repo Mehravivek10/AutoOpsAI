@@ -37,6 +37,7 @@ public class AuthService {
         this.refreshExpirationMs = refreshExpirationMs;
     }
 
+    @Transactional
     public AuthDTOs.AuthResponse register(AuthDTOs.RegisterRequest req) {
         if (userRepository.findByUsername(req.getUsername()).isPresent()) {
             throw new com.autoops.exception.ValidationException("Username already exists");
@@ -49,6 +50,7 @@ public class AuthService {
         return createSession(saved);
     }
 
+    @Transactional
     public AuthDTOs.AuthResponse login(AuthDTOs.LoginRequest req) {
         User user = userRepository.findByUsername(req.getUsername())
                 .orElseThrow(() -> new UnauthorizedException("Invalid credentials"));
