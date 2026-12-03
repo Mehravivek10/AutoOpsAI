@@ -8,6 +8,7 @@ cd backend
 ./mvnw spring-boot:run
 ```
 Configure PostgreSQL with `DB_URL`, `DB_USER`, and `DB_PASSWORD`. Flyway applies schema migrations on startup.
+For deployments outside localhost, set `VITE_API_BASE_URL` to the browser-reachable backend URL and `APP_CORS_ALLOWED_ORIGINS` to a comma-separated list of trusted frontend origins. The Docker frontend image consumes `VITE_API_BASE_URL` at build time.
 
 ## Connecting real data
 AutoOps monitors public HTTP/JSON endpoints and stores endpoint health plus numeric JSON values in PostgreSQL. Create an account, open **Add resource**, select a preset, and connect it. Metrics begin collecting when the resource is created; polling frequency is configurable (minimum 10 seconds).
@@ -22,6 +23,7 @@ The current connector stores numeric JSON values as `DATA_*` metric rows, with t
 `GET /api/metrics/resource/{resourceId}` and `GET /api/metrics/resource/{resourceId}/summary`.
 
 For downloaded CSV or larger historical datasets, add a dedicated import pipeline rather than registering the file URL as a monitor; CSV ingestion is not implemented yet.
+Metric retention is not configured yet, so monitoring data currently accumulates until removed manually. Before production use, define a retention/archival policy and automate cleanup or partitioning based on the expected data volume.
 
 ## Frontend
 ```bash

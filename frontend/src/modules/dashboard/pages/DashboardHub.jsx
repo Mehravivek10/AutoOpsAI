@@ -4,6 +4,7 @@ import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YA
 import { useNavigate } from 'react-router-dom'
 import ApiClient from '../../../services/api/ApiClient'
 import { API_ENDPOINTS } from '../../../services/api/ApiEndpoints'
+import { API_BASE_URL } from '../../../constants/ApiConstants'
 import SockJS from 'sockjs-client'
 import { Client } from '@stomp/stompjs'
 
@@ -58,7 +59,7 @@ const DashboardHub = () => {
     if (!accessToken) return undefined
 
     const stomp = new Client({
-      webSocketFactory: () => new SockJS('http://localhost:8080/ws'),
+      webSocketFactory: () => new SockJS(new URL('/ws', API_BASE_URL).toString()),
       connectHeaders: { Authorization: `Bearer ${accessToken}` },
       reconnectDelay: 5000,
       onConnect: () => {
