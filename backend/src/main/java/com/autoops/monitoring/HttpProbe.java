@@ -2,6 +2,7 @@ package com.autoops.monitoring;
 
 import com.autoops.exception.ValidationException;
 
+import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -15,6 +16,10 @@ import java.time.Instant;
 public final class HttpProbe {
     private static final Duration TIMEOUT = Duration.ofSeconds(5);
     private static final int MAX_RESPONSE_BYTES = 1_048_576;
+    private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
+            .followRedirects(HttpClient.Redirect.NEVER)
+            .connectTimeout(TIMEOUT)
+            .build();
 
     private HttpProbe() {}
 
@@ -24,10 +29,14 @@ public final class HttpProbe {
             if (uri.getScheme() == null || (!"http".equalsIgnoreCase(uri.getScheme()) && !"https".equalsIgnoreCase(uri.getScheme()))) {
                 throw new ValidationException("Resource URL must use http or https");
             }
-            if (uri.getHost() == null || uri.getHost().isBlank()) {
+            String host = uri.getHost();
+            if (host == null || host.isBlank()) {
                 throw new ValidationException("Invalid resource URL");
             }
-            for (InetAddress address : InetAddress.getAllByName(uri.getHost())) {
+            if (host.startsWith("[") && host.endsWith("]")) {
+                host = host.substring(1, host.length() - 1);
+            }
+            for (InetAddress address : InetAddress.getAllByName(host)) {
                 if (isUnsafeAddress(address)) {
                     throw new ValidationException("Private or local network targets are not allowed");
                 }
@@ -40,10 +49,18 @@ public final class HttpProbe {
     }
 
     private static boolean isUnsafeAddress(InetAddress address) {
-        return address.isAnyLocalAddress()
+        if (address.isAnyLocalAddress()
                 || address.isLoopbackAddress()
                 || address.isLinkLocalAddress()
-                || address.isMulticastAddress();
+                || address.isSiteLocalAddress()
+                || address.isMulticastAddress()) {
+            return true;
+        }
+        if (address instanceof Inet6Address) {
+            byte[] bytes = address.getAddress();
+            return (bytes[0] & 0xfe) == 0xfc;
+        }
+        return false;
     }
 
     public static ProbeResult probe(String value, boolean getRequest) {
@@ -56,11 +73,7 @@ public final class HttpProbe {
                     .header("User-Agent", "AutoOpsAI-Monitor/1.0");
             HttpRequest request = getRequest ? builder.GET().build() : builder.method("HEAD", HttpRequest.BodyPublishers.noBody()).build();
 
-            HttpResponse<InputStream> response = HttpClient.newBuilder()
-                    .followRedirects(HttpClient.Redirect.NEVER)
-                    .connectTimeout(TIMEOUT)
-                    .build()
-                    .send(request, HttpResponse.BodyHandlers.ofInputStream());
+            HttpResponse<InputStream> response = HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofInputStream());
 
             long elapsed = Duration.ofNanos(System.nanoTime() - started).toMillis();
             int status = response.statusCode();

@@ -20,9 +20,26 @@ class HttpProbeTest {
     }
 
     @Test
+    void rejectsPrivateIpv4Addresses() {
+        assertThrows(ValidationException.class,
+                () -> HttpProbe.validateTarget("http://10.0.0.1/"));
+        assertThrows(ValidationException.class,
+                () -> HttpProbe.validateTarget("http://172.16.0.1/"));
+        assertThrows(ValidationException.class,
+                () -> HttpProbe.validateTarget("http://192.168.1.1/"));
+    }
+
+    @Test
+    void rejectsIpv6UniqueLocalAddresses() {
+        ValidationException exception = assertThrows(ValidationException.class,
+                () -> HttpProbe.validateTarget("http://[fd00::1]/"));
+        org.junit.jupiter.api.Assertions.assertEquals(
+                "Private or local network targets are not allowed", exception.getMessage());
+    }
+
+    @Test
     void rejectsUnsupportedScheme() {
         assertThrows(ValidationException.class,
                 () -> HttpProbe.validateTarget("ftp://example.com/file"));
     }
 }
-
