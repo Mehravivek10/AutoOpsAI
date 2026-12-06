@@ -9,11 +9,14 @@ import io.reactivex.rxjava3.schedulers.Schedulers;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.concurrent.TimeUnit;
 
 public class ApiMonitor implements Monitor {
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
     private static final int MAX_DATA_METRICS = 25;
+    private static final int MAX_SCHEMA_ARRAY_ITEMS = 100;
 
     @Override
     public Observable<Metric> monitor(ResourceEntity resource, int intervalSeconds) {
@@ -40,6 +43,8 @@ public class ApiMonitor implements Monitor {
                     metrics.add(errorRateMetric);
                     if (result.success()) {
                         metrics.addAll(extractNumericData(resource, result));
+                        Metric schemaSnapshot = extractSchemaSnapshot(resource, result);
+                        if (schemaSnapshot != null) metrics.add(schemaSnapshot);
                     }
                     return Observable.fromIterable(metrics);
                 })
@@ -56,6 +61,57 @@ public class ApiMonitor implements Monitor {
         } catch (Exception ex) {
             return java.util.List.of();
         }
+    }
+
+    static Metric extractSchemaSnapshot(ResourceEntity resource, HttpProbe.ProbeResult result) {
+        if (result.responseBody() == null || result.responseBody().isBlank()) return null;
+        try {
+            JsonNode root = OBJECT_MAPPER.readTree(result.responseBody());
+            TreeMap<String, String> schema = new TreeMap<>();
+            collectSchema(root, "$", schema, 0);
+            return new Metric(resource.getId(), "SCHEMA_SNAPSHOT", null, result.timestamp(),
+                    Map.of("schema", schema));
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
+    private static void collectSchema(JsonNode node, String path, Map<String, String> schema, int depth) {
+        if (schema.size() >= 250 || depth > 8) return;
+        schema.merge(path, jsonType(node), ApiMonitor::mergeSchemaTypes);
+        if (node.isObject()) {
+            var fields = node.fields();
+            TreeMap<String, JsonNode> orderedFields = new TreeMap<>();
+            while (fields.hasNext()) {
+                var entry = fields.next();
+                orderedFields.put(entry.getKey(), entry.getValue());
+            }
+            for (var entry : orderedFields.entrySet()) {
+                if (schema.size() >= 250) break;
+                collectSchema(entry.getValue(), path + "." + entry.getKey(), schema, depth + 1);
+            }
+        } else if (node.isArray() && !node.isEmpty()) {
+            int inspected = 0;
+            for (JsonNode child : node) {
+                collectSchema(child, path + "[*]", schema, depth + 1);
+                if (schema.size() >= 250 || ++inspected >= MAX_SCHEMA_ARRAY_ITEMS) break;
+            }
+        }
+    }
+
+    private static String mergeSchemaTypes(String existing, String observed) {
+        TreeSet<String> types = new TreeSet<>(java.util.List.of(existing.split("\\|")));
+        types.add(observed);
+        return String.join("|", types);
+    }
+
+    private static String jsonType(JsonNode node) {
+        if (node.isObject()) return "object";
+        if (node.isArray()) return "array";
+        if (node.isNumber()) return "number";
+        if (node.isTextual()) return "string";
+        if (node.isBoolean()) return "boolean";
+        return "null";
     }
 
     private static void collectNumericValues(
