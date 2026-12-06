@@ -22,6 +22,7 @@ const DashboardHub = () => {
   const [resources, setResources] = useState([])
   const [dashboards, setDashboards] = useState([])
   const [metricData, setMetricData] = useState([])
+  const [resourceQuality, setResourceQuality] = useState(null)
   const [requestedResourceId, setRequestedResourceId] = useState(null)
   const selectedResourceId = requestedResourceId || resources[0]?.id || null
   const [error, setError] = useState('')
@@ -38,6 +39,15 @@ const DashboardHub = () => {
     }
   }, [])
 
+  const loadResourceQuality = useCallback(async (resourceId) => {
+    try {
+      const { data } = await ApiClient.get(API_ENDPOINTS.RESOURCE_QUALITY(resourceId))
+      setResourceQuality(data.data || null)
+    } catch (err) {
+      setError(err.response?.data?.error || 'Failed to load data quality')
+    }
+  }, [])
+
   useEffect(() => {
     ApiClient.get(API_ENDPOINTS.RESOURCES)
       .then(({ data }) => setResources(data.data.content || []))
@@ -46,13 +56,17 @@ const DashboardHub = () => {
 
   useEffect(() => {
     if (!selectedResourceId) return undefined
-    const firstLoad = window.setTimeout(() => loadMetrics(selectedResourceId), 0)
-    const timer = window.setInterval(() => loadMetrics(selectedResourceId), 15000)
+    const refresh = () => {
+      loadMetrics(selectedResourceId)
+      loadResourceQuality(selectedResourceId)
+    }
+    const firstLoad = window.setTimeout(refresh, 0)
+    const timer = window.setInterval(refresh, 15000)
     return () => {
       window.clearTimeout(firstLoad)
       window.clearInterval(timer)
     }
-  }, [loadMetrics, selectedResourceId])
+  }, [loadMetrics, loadResourceQuality, selectedResourceId])
 
   useEffect(() => {
     const accessToken = localStorage.getItem('autoops_access_token')
@@ -109,6 +123,9 @@ const DashboardHub = () => {
       value: metric.metricValue ?? 0,
     }))
   const latestAvailability = chartData.length ? chartData[chartData.length - 1].value : null
+  const selectedQuality = resourceQuality?.resourceId === selectedResourceId ? resourceQuality : null
+  const schemaChangeCount = selectedQuality?.recentSchemaChanges?.length || 0
+  const recentSchemaChanges = selectedQuality?.recentSchemaChanges?.slice(0, 3) || []
   const latestDataFields = []
   const seenMetricTypes = new Set()
   for (const metric of metricData) {
@@ -204,6 +221,53 @@ const DashboardHub = () => {
           </Grid>
 
           <Grid container spacing={2}>
+            {selectedResourceId && (
+              <Grid item xs={12}>
+                <Card>
+                  <CardContent sx={{ p: 2.5 }}>
+                    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ xs: 'start', sm: 'center' }} justifyContent="space-between">
+                      <Box>
+                        <Typography variant="h6">Data trust</Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          {selectedQuality?.lastSuccessfulPollAt
+                            ? `Last successful check ${new Date(selectedQuality.lastSuccessfulPollAt).toLocaleString()}`
+                            : 'Waiting for the first successful source check'}
+                        </Typography>
+                      </Box>
+                      <Stack direction="row" spacing={1} alignItems="center">
+                        <Chip
+                          label={selectedQuality?.freshnessStatus || 'LOADING'}
+                          color={selectedQuality?.freshnessStatus === 'FRESH' ? 'success' : selectedQuality?.freshnessStatus === 'STALE' ? 'error' : 'default'}
+                          size="small"
+                        />
+                        <Chip
+                          label={selectedQuality ? `${Object.keys(selectedQuality.schema || {}).length} fields tracked` : 'Schema loading'}
+                          variant="outlined"
+                          size="small"
+                        />
+                        {selectedQuality && <Chip label={`${schemaChangeCount} recent changes`} variant="outlined" size="small" />}
+                      </Stack>
+                    </Stack>
+                    {recentSchemaChanges.length > 0 && (
+                      <Stack spacing={0.75} mt={2}>
+                        {recentSchemaChanges.map((event) => {
+                          const added = Object.keys(event.changes?.added || {})
+                          const removed = Object.keys(event.changes?.removed || {})
+                          const changed = Object.keys(event.changes?.changedTypes || {})
+                          const affectedPaths = [...added, ...removed, ...changed].slice(0, 4)
+                          return (
+                            <Typography key={event.id} variant="body2" color="text.secondary">
+                              Schema changed {new Date(event.observedAt).toLocaleString()}
+                              {affectedPaths.length ? ` · ${affectedPaths.join(', ')}` : ''}
+                            </Typography>
+                          )
+                        })}
+                      </Stack>
+                    )}
+                  </CardContent>
+                </Card>
+              </Grid>
+            )}
             <Grid item xs={12} lg={8}>
               <Card sx={{ height: 360 }}>
                 <CardContent sx={{ p: 3, height: '100%' }}>

@@ -3,5 +3,6 @@ export const API_ENDPOINTS = {
   RESOURCES: '/api/resources',
   DASHBOARDS: '/api/dashboards',
   METRICS: '/api/metrics',
+  RESOURCE_QUALITY: (resourceId) => `/api/metrics/resource/${resourceId}/quality`,
 }
 export default API_ENDPOINTS
