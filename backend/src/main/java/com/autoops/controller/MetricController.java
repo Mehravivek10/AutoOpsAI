@@ -1,0 +1,81 @@
+package com.autoops.controller;
+
+import com.autoops.constants.ApiPaths;
+import com.autoops.entity.MetricEntity;
+import com.autoops.entity.ResourceEntity;
+import com.autoops.dto.ResourceQualityDTO;
+import com.autoops.repository.MetricRepository;
+import com.autoops.repository.ResourceRepository;
+import com.autoops.security.AuthUtil;
+import com.autoops.service.DataQualityService;
+import com.autoops.web.ApiResponse;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+@RestController
+@RequestMapping(ApiPaths.METRICS)
+public class MetricController {
+
+    private final MetricRepository metricRepository;
+    private final ResourceRepository resourceRepository;
+    private final AuthUtil authUtil;
+    private final DataQualityService dataQualityService;
+
+    public MetricController(
+            MetricRepository metricRepository,
+            ResourceRepository resourceRepository,
+            AuthUtil authUtil,
+            DataQualityService dataQualityService) {
+        this.metricRepository = metricRepository;
+        this.resourceRepository = resourceRepository;
+        this.authUtil = authUtil;
+        this.dataQualityService = dataQualityService;
+    }
+
+    @GetMapping("/resource/{resourceId}")
+    public ResponseEntity<ApiResponse<List<MetricEntity>>> forResource(@PathVariable UUID resourceId) {
+        ResourceEntity resource = getOwnedResource(resourceId);
+        return ResponseEntity.ok(ApiResponse.ok("", metricRepository.findTop100ByResourceIdOrderByCreatedAtDesc(resource.getId())));
+    }
+
+    @GetMapping("/resource/{resourceId}/summary")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> summary(@PathVariable UUID resourceId) {
+        ResourceEntity resource = getOwnedResource(resourceId);
+        List<MetricEntity> metrics = metricRepository.findTop100ByResourceIdOrderByCreatedAtDesc(resource.getId());
+
+        Map<String, Double> latest = new LinkedHashMap<>();
+        for (MetricEntity metric : metrics) {
+            latest.putIfAbsent(metric.getMetricType(), metric.getMetricValue());
+        }
+
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("resourceId", resource.getId());
+        response.put("metricCount", metricRepository.countByResourceId(resource.getId()));
+        response.put("latest", latest);
+        return ResponseEntity.ok(ApiResponse.ok("", response));
+    }
+
+    @GetMapping("/resource/{resourceId}/quality")
+    public ResponseEntity<ApiResponse<ResourceQualityDTO>> quality(@PathVariable UUID resourceId) {
+        ResourceEntity resource = getOwnedResource(resourceId);
+        return ResponseEntity.ok(ApiResponse.ok("", dataQualityService.getResourceQuality(resource, java.time.Instant.now())));
+    }
+
+    private ResourceEntity getOwnedResource(UUID resourceId) {
+        var user = authUtil.getCurrentUser().orElseThrow();
+        ResourceEntity resource = resourceRepository.findById(resourceId)
+                .orElseThrow(() -> new com.autoops.exception.ResourceNotFoundException("Resource not found"));
+        if (!resource.getUserId().equals(user.getId())) {
+            throw new com.autoops.exception.UnauthorizedException("Not authorized");
+        }
+        return resource;
+    }
+}
