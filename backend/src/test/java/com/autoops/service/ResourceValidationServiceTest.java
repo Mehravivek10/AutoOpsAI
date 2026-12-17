@@ -7,7 +7,13 @@ import org.junit.jupiter.api.Test;
 
 public class ResourceValidationServiceTest {
 
-    private final ResourceValidationService svc = new ResourceValidationService();
+    private static final com.autoops.monitoring.HttpProbe PROBE = new com.autoops.monitoring.HttpProbe("", "");
+    private final ResourceValidationService svc = new ResourceValidationService(PROBE);
+
+    @org.junit.jupiter.api.AfterAll
+    static void closeProbe() throws Exception {
+        PROBE.close();
+    }
 
     @Test
     void validWebsite() {

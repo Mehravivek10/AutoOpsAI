@@ -1,0 +1,83 @@
+# Layer on docker-compose.yml. A host reverse proxy must terminate public HTTPS.
+services:
+  postgres:
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD for public deployment}
+    networks:
+      - data
+
+  backend:
+    restart: unless-stopped
+    environment:
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD for public deployment}
+      JWT_SECRET: ${JWT_SECRET:?Set a random JWT_SECRET for public deployment}
+      APP_AUTH_SECURE_COOKIE: "true"
+      APP_API_DOCS_ENABLED: "false"
+      APP_CORS_ALLOWED_ORIGINS: ${APP_PUBLIC_ORIGIN:?Set APP_PUBLIC_ORIGIN to the public HTTPS origin}
+      APP_AUTH_TRUSTED_PROXY: 172.28.190.2
+      APP_MONITOR_EGRESS_PROXY: http://172.28.191.3:3128
+    ports: !reset []
+    networks:
+      web:
+      data:
+      probes:
+        ipv4_address: 172.28.191.2
+    depends_on:
+      egress:
+        condition: service_started
+
+  frontend:
+    restart: unless-stopped
+    build:
+      args:
+        VITE_API_BASE_URL: /
+    ports: !override
+      - "127.0.0.1:${APP_INGRESS_PORT:-4173}:80"
+    networks:
+      web:
+        ipv4_address: 172.28.190.2
+      ingress:
+    volumes:
+      - ./public-ingress.conf:/etc/nginx/conf.d/public-ingress.conf:ro
+
+  egress:
+    restart: unless-stopped
+    image: ubuntu/squid:7.2-26.04_stable@sha256:78cf5ffa2ebbafd96f070d9041070d16e6c078b3936931c57bc86961e24e6326
+    entrypoint: ["/usr/sbin/squid-gnutls", "-N", "-f", "/etc/squid/squid.conf"]
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    volumes:
+      - ./squid.conf:/etc/squid/squid.conf:ro
+    networks:
+      probes:
+        ipv4_address: 172.28.191.3
+      outbound:
+
+networks:
+  web:
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+    ipam:
+      config:
+        - subnet: 172.28.190.0/28
+  probes:
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+    ipam:
+      config:
+        - subnet: 172.28.191.0/28
+  data:
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+  ingress:
+    ipam:
+      config:
+        - subnet: 172.28.193.0/28
+          gateway: 172.28.193.1
+  outbound:

@@ -1,43 +1,64 @@
 package com.autoops.monitoring;
 
 import com.autoops.constants.ResourceStatus;
-import com.autoops.entity.ResourceEntity;
+import com.autoops.events.DashboardEvents;
 import com.autoops.repository.ResourceRepository;
+import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.event.TransactionalEventListener;
 
-import jakarta.annotation.PostConstruct;
 import java.util.UUID;
 
 @Service
 public class MonitoringService {
     private static final Logger log = LoggerFactory.getLogger(MonitoringService.class);
+    private static final Sort OLDEST_FIRST = Sort.by("createdAt", "id");
 
     private final MonitoringScheduler scheduler;
-    private final ResourceRepository resourceRepository;
+    private final ResourceRepository resources;
+    private final ApplicationEventPublisher events;
+    private final MonitoringLimits limits;
 
-    public MonitoringService(MonitoringScheduler scheduler, ResourceRepository resourceRepository) {
+    public MonitoringService(MonitoringScheduler scheduler, ResourceRepository resources,
+                             ApplicationEventPublisher events, MonitoringLimits limits) {
         this.scheduler = scheduler;
-        this.resourceRepository = resourceRepository;
+        this.resources = resources;
+        this.events = events;
+        this.limits = limits;
     }
 
     public void startForResource(UUID resourceId) {
-        ResourceEntity resource = resourceRepository.findById(resourceId).orElseThrow(() -> new IllegalArgumentException("Resource not found"));
-        scheduler.startMonitoring(resource);
+        resources.findById(resourceId).ifPresent(resource ->
+                events.publishEvent(new DashboardEvents.MonitoringChanged(resource.getUserId(), null)));
     }
 
     public void stopForResource(UUID resourceId) {
         scheduler.stopMonitoring(resourceId);
     }
 
+    @TransactionalEventListener(fallbackExecution = true)
+    @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
+    public synchronized void reconcile(DashboardEvents.MonitoringChanged event) {
+        var desired = resources.findByUserIdAndStatus(event.userId(), ResourceStatus.ACTIVE,
+                PageRequest.of(0, limits.maxActive(), OLDEST_FIRST)).getContent();
+        scheduler.reconcile(event.userId(), event.restartResourceId(), desired);
+    }
+
     @PostConstruct
     public void restoreActiveCollectors() {
-        resourceRepository.findAll().stream()
-                .filter(resource -> resource.getStatus() == ResourceStatus.ACTIVE)
-                .forEach(resource -> {
-                    try { scheduler.startMonitoring(resource); }
-                    catch (Exception ex) { log.warn("Failed to restore monitoring for resource {}", resource.getId(), ex); }
-                });
+        for (var resource : resources.findByStatusOrderByCreatedAtAscIdAsc(ResourceStatus.ACTIVE)) {
+            try {
+                scheduler.startMonitoring(resource);
+            } catch (RuntimeException ex) {
+                log.warn("Failed to restore monitoring for resource {}", resource.getId(), ex);
+            }
+        }
     }
 }

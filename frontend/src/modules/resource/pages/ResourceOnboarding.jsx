@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Alert, Box, Button, Card, CardContent, Container, Grid, MenuItem, Stack, TextField, Typography } from '@mui/material'
 import { useNavigate } from 'react-router-dom'
 import ApiClient from '../../../services/api/ApiClient'
@@ -19,6 +19,18 @@ const ResourceOnboarding = () => {
   const [monitoringFrequency, setMonitoringFrequency] = useState(60)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+  const [limits, setLimits] = useState(null)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    ApiClient.get(`${API_ENDPOINTS.RESOURCES}/limits`, { signal: controller.signal })
+      .then(({ data }) => {
+        setLimits(data.data)
+        setMonitoringFrequency((interval) => Math.max(interval, data.data.minIntervalSeconds))
+      })
+      .catch(() => {}) // Creation still enforces limits if the settings request fails.
+    return () => controller.abort()
+  }, [])
 
   function selectPreset(preset) {
     setResourceName(preset.name)
@@ -77,7 +89,13 @@ const ResourceOnboarding = () => {
                 <MenuItem value="WEBSITE">Website</MenuItem>
               </TextField>
               <TextField label="Public URL" value={resourceUrl} onChange={(event) => setResourceUrl(event.target.value)} required helperText="Use a public http:// or https:// endpoint. Private and local network addresses are blocked." />
-              <TextField label="Monitoring interval (seconds)" type="number" inputProps={{ min: 10 }} value={monitoringFrequency} onChange={(event) => setMonitoringFrequency(Number(event.target.value))} required />
+              <TextField label="Monitoring interval (seconds)" type="number"
+                inputProps={{ min: limits?.minIntervalSeconds ?? 10, step: 1 }}
+                value={monitoringFrequency} onChange={(event) => setMonitoringFrequency(Number(event.target.value))}
+                helperText={limits ? `Minimum ${limits.minIntervalSeconds} seconds` : undefined} required />
+              {limits && <Typography variant="caption" color="text.secondary">
+                Up to {limits.maxActive} active monitors and {limits.maxResources} saved resources per account.
+              </Typography>}
               <Stack direction="row" spacing={1} justifyContent="flex-end">
                 <Button onClick={() => navigate('/dashboard')} color="inherit">Cancel</Button>
                 <Button type="submit" variant="contained" disabled={saving}>{saving ? 'Connecting...' : 'Connect resource'}</Button>

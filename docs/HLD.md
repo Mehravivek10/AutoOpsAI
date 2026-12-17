@@ -26,10 +26,10 @@ flowchart LR
 
 ## 4. Core Workflows
 ### Registration/Login
-Client submits credentials → AuthService creates/verifies user → JWT access token and refresh token are returned → client stores session data.
+The client submits credentials. AuthService issues an access JWT for browser memory and a rotating refresh token in an HttpOnly cookie. The server checks the account session on protected requests.
 
 ### Resource Onboarding
-Client creates resource → ownership/auth is validated → resource is persisted → dashboard generation is queued asynchronously → progress is published over WebSocket.
+Client creates resource → ownership/auth is validated → resource is persisted → dashboard generation is queued asynchronously after commit → progress is published over WebSocket.
 
 ### Monitoring
 Resource type selects WebsiteMonitor or ApiMonitor → periodic probe executes → latency/status/availability metrics are emitted → metric persistence stores data.
@@ -60,9 +60,9 @@ erDiagram
 - `/ws`: SockJS/STOMP endpoint
 
 ## 7. Security
-- Stateless JWT authentication
+- JWT authentication backed by a revocable account session
 - BCrypt password hashing
-- Refresh tokens stored in PostgreSQL
+- Refresh token hashes stored in PostgreSQL
 - Authenticated resource/dashboard operations
 - WebSocket and CORS origin restrictions remain to be hardened
 

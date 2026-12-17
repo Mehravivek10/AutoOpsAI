@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Alert, Box, Button, Container, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
 import { useNavigate } from 'react-router-dom'
-import ApiClient from '../../services/api/ApiClient'
+import { signIn } from '../../services/api/SessionService'
+import ROUTES from '../../routes/RouteConstants'
 import { API_ENDPOINTS } from '../../services/api/ApiEndpoints'
 
 export default function Login() {
@@ -9,20 +10,21 @@ export default function Login() {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
   const navigate = useNavigate()
 
   async function submit(event) {
     event.preventDefault()
     setError('')
+    setSubmitting(true)
     try {
       const endpoint = mode === 'login' ? API_ENDPOINTS.AUTH.LOGIN : API_ENDPOINTS.AUTH.REGISTER
-      const { data } = await ApiClient.post(endpoint, { username, password })
-      localStorage.setItem('autoops_access_token', data.accessToken)
-      localStorage.setItem('autoops_refresh_token', data.refreshToken)
-      localStorage.setItem('autoops_user', JSON.stringify({ username }))
-      navigate('/dashboard')
+      await signIn(endpoint, { username, password })
+      navigate(ROUTES.DASHBOARD_HUB, { replace: true })
     } catch (err) {
       setError(err.response?.data?.error || 'Authentication failed')
+    } finally {
+      setSubmitting(false)
     }
   }
 
@@ -48,9 +50,9 @@ export default function Login() {
               <ToggleButton value="register">Register</ToggleButton>
             </ToggleButtonGroup>
             {error && <Alert severity="error">{error}</Alert>}
-            <TextField label="Username" value={username} onChange={(event) => setUsername(event.target.value)} required />
-            <TextField label="Password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} required />
-            <Button type="submit" size="large" variant="contained" sx={{ mt: 1 }}>Continue</Button>
+            <TextField label="Username" autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} required />
+            <TextField label="Password" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} helperText={mode === 'register' ? 'Use at least 12 characters.' : undefined} value={password} onChange={(event) => setPassword(event.target.value)} required />
+            <Button type="submit" disabled={submitting} size="large" variant="contained" sx={{ mt: 1 }}>Continue</Button>
           </Box>
         </Container>
       </Box>

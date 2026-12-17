@@ -4,25 +4,27 @@ import com.autoops.entity.ResourceEntity;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.reactivex.rxjava3.core.Observable;
-import io.reactivex.rxjava3.schedulers.Schedulers;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.TreeSet;
-import java.util.concurrent.TimeUnit;
 
 public class ApiMonitor implements Monitor {
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
     private static final int MAX_DATA_METRICS = 25;
     private static final int MAX_SCHEMA_ARRAY_ITEMS = 100;
 
+    private final HttpProbe probe;
+
+    public ApiMonitor(HttpProbe probe) {
+        this.probe = probe;
+    }
+
     @Override
     public Observable<Metric> monitor(ResourceEntity resource, int intervalSeconds) {
-        return Observable.interval(0, Math.max(1, intervalSeconds), TimeUnit.SECONDS)
-                .observeOn(Schedulers.io())
-                .flatMap(tick -> Observable.fromCallable(() -> HttpProbe.probe(resource.getResourceUrl(), true)))
+        return probe.poll(resource.getResourceUrl(), true, intervalSeconds)
                 .flatMap(result -> {
                     Map<String, Object> meta = new HashMap<>();
                     meta.put("url", resource.getResourceUrl());
