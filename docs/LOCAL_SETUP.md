@@ -71,6 +71,7 @@ cd backend
 export DB_URL='jdbc:postgresql://localhost:5432/autoops'
 export DB_USER="$(id -un)"
 export JWT_SECRET="$(openssl rand -hex 32)"
+export APP_AUTH_SECURE_COOKIE=false
 ./mvnw spring-boot:run
 ```
 
@@ -115,7 +116,7 @@ In the app, choose **Add resource** and either select a preset or enter a public
 - **World Bank API**: public indicator JSON.
 - **Your API**: enter a public `http` or `https` URL that returns JSON.
 
-The current connector makes unauthenticated GET requests. It blocks local/private-network targets, limits requests and response size, and polls no faster than every 10 seconds. Choose a polling interval that respects the source's terms and rate limits. Do not put API keys, passwords, or other secrets in the URL: resource URLs are stored in the database, and authenticated-API credentials are not yet supported.
+The current connector makes unauthenticated GET requests. It blocks local/private-network targets, limits requests and response size, and polls no faster than every 30 seconds by default. Choose a polling interval that respects the source's terms and rate limits. Do not put API keys, passwords, or other secrets in the URL: resource URLs are stored in the database, and authenticated-API credentials are not yet supported.
 
 For each successful JSON poll, AutoOps stores health metrics and up to 25 numeric JSON values. It establishes a schema baseline, then records events when paths are added, removed, or change type. The dashboard's **Data trust** card shows freshness and recent schema changes. Freshness currently means time since the last successful poll, not the timestamp of the source's underlying data.
 

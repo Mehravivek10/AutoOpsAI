@@ -45,6 +45,11 @@ public class ResourceController {
         return ResponseEntity.ok(ApiResponse.ok("Resource deleted successfully", null));
     }
 
+    @GetMapping("/limits")
+    public ResponseEntity<ApiResponse<?>> limits() {
+        return ResponseEntity.ok(ApiResponse.ok("", resourceService.getLimits()));
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<?>> getById(@PathVariable UUID id) {
         var user = authUtil.getCurrentUser().orElseThrow();
@@ -62,7 +67,7 @@ public class ResourceController {
     @GetMapping("/user/{userId}")
     public ResponseEntity<ApiResponse<?>> listByUser(@PathVariable Long userId, @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
         var user = authUtil.getCurrentUser().orElseThrow();
-        if (!user.getId().equals(userId)) throw new com.autoops.exception.UnauthorizedException("Not authorized");
+        if (!user.getId().equals(userId)) throw new org.springframework.security.access.AccessDeniedException("Forbidden");
         Page<?> p = resourceService.getByUser(user.getId(), PageRequest.of(page, size));
         return ResponseEntity.ok(ApiResponse.ok("", p));
     }

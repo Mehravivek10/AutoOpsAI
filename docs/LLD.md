@@ -5,9 +5,9 @@
 
 ## 2. Authentication
 - `AuthController` exposes register/login/refresh/logout.
-- `AuthService` creates users, encodes passwords, creates refresh tokens and issues JWTs.
+- `AuthService` hashes passwords, issues JWTs and serializes sign-in, rotation and sign-out per account. The refresh credential is sent in an HttpOnly cookie and stored as a SHA-256 hash.
 - `JwtUtils` creates/parses access tokens.
-- `JwtAuthenticationFilter` reads the bearer token and populates Spring Security context.
+- `SessionAuthenticator` verifies the JWT, checks the active account session and reads roles from the database. The HTTP filter and STOMP handshake use the same checks.
 - `AuthUtil` reads the current user.
 
 ## 3. Resources
@@ -16,7 +16,7 @@
 `ResourceService`:
 - validates and creates resources
 - checks owner ID for update/delete/get/enable/disable
-- asynchronously starts dashboard generation
+- publishes a resource-created event processed asynchronously after commit
 
 `ResourceRepository` provides paged queries by owner/type/status.
 

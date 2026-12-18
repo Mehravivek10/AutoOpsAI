@@ -2,10 +2,12 @@ package com.autoops.websocket;
 
 import com.autoops.constants.WebSocketConstants;
 import com.autoops.dto.DashboardProgressEvent;
+import com.autoops.events.DashboardEvents;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 @Component
 public class DashboardProgressPublisher {
@@ -15,6 +17,11 @@ public class DashboardProgressPublisher {
 
     public DashboardProgressPublisher(SimpMessagingTemplate messagingTemplate) {
         this.messagingTemplate = messagingTemplate;
+    }
+
+    @TransactionalEventListener
+    public void publishCompletion(DashboardEvents.ProgressReady event) {
+        publishToUser(event.username(), event.progress());
     }
 
     /**

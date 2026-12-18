@@ -1,9 +1,17 @@
 package com.autoops.events;
 
+import com.autoops.dto.DashboardProgressEvent;
+
 import java.util.UUID;
 
 public final class DashboardEvents {
     private DashboardEvents() {}
+
+    public record ResourceCreated(UUID resourceId, Long userId) {}
+
+    public record MonitoringChanged(Long userId, UUID restartResourceId) {}
+
+    public record ProgressReady(String username, DashboardProgressEvent progress) {}
 
     public static class DashboardGenerationStarted {
         public final UUID dashboardId;

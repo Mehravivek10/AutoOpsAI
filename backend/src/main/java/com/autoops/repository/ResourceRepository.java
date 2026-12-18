@@ -18,5 +18,8 @@ public interface ResourceRepository extends JpaRepository<ResourceEntity, UUID> 
 	Page<ResourceEntity> findByStatus(ResourceStatus status, Pageable pageable);
 	Page<ResourceEntity> findByUserIdAndStatus(Long userId, ResourceStatus status, Pageable pageable);
 	List<ResourceEntity> findByUserId(Long userId);
+    List<ResourceEntity> findByStatusOrderByCreatedAtAscIdAsc(ResourceStatus status);
+    long countByUserId(Long userId);
+    long countByUserIdAndStatus(Long userId, ResourceStatus status);
 }
 

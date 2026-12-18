@@ -3,20 +3,14 @@ import { Alert, Avatar, Box, Button, Card, CardContent, Chip, Grid, IconButton, 
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useNavigate } from 'react-router-dom'
 import ApiClient from '../../../services/api/ApiClient'
+import { signOut } from '../../../services/api/SessionService'
+import { useAuthStore } from '../../../store/authStore'
 import { API_ENDPOINTS } from '../../../services/api/ApiEndpoints'
 import { API_BASE_URL } from '../../../constants/ApiConstants'
 import SockJS from 'sockjs-client'
 import { Client } from '@stomp/stompjs'
 
 const navItems = ['Overview', 'Resources', 'Dashboards', 'Automations', 'Alerts']
-
-function readUser() {
-  try {
-    return JSON.parse(localStorage.getItem('autoops_user') || '{}')
-  } catch {
-    return {}
-  }
-}
 
 const DashboardHub = () => {
   const [resources, setResources] = useState([])
@@ -28,7 +22,9 @@ const DashboardHub = () => {
   const [error, setError] = useState('')
   const [progress, setProgress] = useState('')
   const navigate = useNavigate()
-  const user = readUser()
+  const { accessToken, username } = useAuthStore((state) => state.session)
+  const [signingOut, setSigningOut] = useState(false)
+  const [updatingResourceId, setUpdatingResourceId] = useState(null)
 
   const loadMetrics = useCallback(async (resourceId) => {
     try {
@@ -69,11 +65,10 @@ const DashboardHub = () => {
   }, [loadMetrics, loadResourceQuality, selectedResourceId])
 
   useEffect(() => {
-    const accessToken = localStorage.getItem('autoops_access_token')
     if (!accessToken) return undefined
 
     const stomp = new Client({
-      webSocketFactory: () => new SockJS(new URL('/ws', API_BASE_URL).toString()),
+      webSocketFactory: () => new SockJS(new URL('/ws', new URL(API_BASE_URL, window.location.origin)).toString()),
       connectHeaders: { Authorization: `Bearer ${accessToken}` },
       reconnectDelay: 5000,
       onConnect: () => {
@@ -84,8 +79,8 @@ const DashboardHub = () => {
       },
     })
     stomp.activate()
-    return () => stomp.deactivate()
-  }, [])
+    return () => { void stomp.deactivate() }
+  }, [accessToken])
 
   async function loadDashboards(resourceId) {
     try {
@@ -104,11 +99,28 @@ const DashboardHub = () => {
     }
   }
 
-  function logout() {
-    localStorage.removeItem('autoops_access_token')
-    localStorage.removeItem('autoops_refresh_token')
-    localStorage.removeItem('autoops_user')
-    navigate('/login')
+  async function toggleMonitoring(resource) {
+    const operation = resource.status === 'ACTIVE' ? 'disable' : 'enable'
+    setUpdatingResourceId(resource.id)
+    setError('')
+    try {
+      const { data } = await ApiClient.patch(`${API_ENDPOINTS.RESOURCES}/${resource.id}/${operation}`)
+      setResources((current) => current.map((entry) => entry.id === resource.id ? data.data : entry))
+    } catch (err) {
+      setError(err.response?.data?.error || 'Unable to update monitoring')
+    } finally {
+      setUpdatingResourceId(null)
+    }
+  }
+
+  async function logout() {
+    setSigningOut(true)
+    try {
+      await signOut()
+    } catch (err) {
+      setError(err.response?.data?.error || 'Could not sign out. Try again.')
+      setSigningOut(false)
+    }
   }
 
   const activeCount = resources.filter((resource) => resource.status === 'ACTIVE').length
@@ -172,13 +184,13 @@ const DashboardHub = () => {
           <Button fullWidth variant="outlined" onClick={() => navigate('/resources/onboard')} sx={{ mb: 2 }}>Add resource</Button>
           <Stack direction="row" alignItems="center" spacing={1.25} px={0.5}>
             <Avatar sx={{ width: 34, height: 34, bgcolor: '#eeeeff', color: 'primary.main', fontSize: 13 }}>
-              {(user.username || 'U')[0].toUpperCase()}
+              {(username || 'U')[0].toUpperCase()}
             </Avatar>
             <Box sx={{ minWidth: 0, flex: 1 }}>
-              <Typography variant="body2" fontWeight={700} noWrap>{user.username || 'User'}</Typography>
-              <Typography variant="caption" color="text.secondary">Admin workspace</Typography>
+              <Typography variant="body2" fontWeight={700} noWrap>{username || 'User'}</Typography>
+              <Typography variant="caption" color="text.secondary">Personal workspace</Typography>
             </Box>
-            <IconButton size="small" onClick={logout} title="Sign out">
+            <IconButton size="small" onClick={logout} disabled={signingOut} title="Sign out" aria-label="Sign out">
               <Box component="span" sx={{ fontSize: 16 }}>↗</Box>
             </IconButton>
           </Stack>
@@ -193,7 +205,7 @@ const DashboardHub = () => {
           </Box>
           <Stack direction="row" spacing={1}>
             <Chip label="Live" size="small" sx={{ bgcolor: '#edf8f3', color: '#16865b', '&::before': { content: '""', width: 6, height: 6, borderRadius: '50%', bgcolor: '#22a06b', mr: 0.75 } }} />
-            <Avatar sx={{ width: 36, height: 36, bgcolor: 'primary.main', fontSize: 13, display: { xs: 'flex', md: 'none' } }}>{(user.username || 'U')[0].toUpperCase()}</Avatar>
+            <Button onClick={logout} disabled={signingOut} sx={{ display: { xs: 'inline-flex', md: 'none' } }}>Sign out</Button>
           </Stack>
         </Box>
 
@@ -355,6 +367,10 @@ const DashboardHub = () => {
                       <Chip label={resource.status} size="small" color={resource.status === 'ACTIVE' ? 'success' : 'default'} sx={{ justifySelf: { sm: 'start' } }} />
                       <Stack direction="row" spacing={1} justifyContent={{ xs: 'start', sm: 'end' }}>
                         <Button size="small" variant="text" onClick={() => { setRequestedResourceId(resource.id); loadDashboards(resource.id) }}>View</Button>
+                        <Button size="small" variant="text" disabled={updatingResourceId !== null}
+                          onClick={() => toggleMonitoring(resource)}>
+                          {resource.status === 'ACTIVE' ? 'Pause monitoring' : 'Resume monitoring'}
+                        </Button>
                         <Button size="small" variant="text" onClick={() => action(`${API_ENDPOINTS.DASHBOARDS}/generate/${resource.id}`)}>Generate</Button>
                       </Stack>
                     </Box>

@@ -45,15 +45,24 @@ public class GlobalExceptionHandler {
         return status(HttpStatus.BAD_REQUEST, "Invalid parameter: " + ex.getName());
     }
 
-    @ExceptionHandler(RuntimeException.class)
-    public ResponseEntity<Map<String, String>> conflict(RuntimeException ex) {
-        String message = ex.getMessage() == null ? "Request failed" : ex.getMessage();
-        if (message.toLowerCase().contains("already exists")) return status(HttpStatus.CONFLICT, message);
-        return status(HttpStatus.BAD_REQUEST, message);
+    @ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)
+    public ResponseEntity<Map<String, String>> responseStatus(org.springframework.web.server.ResponseStatusException ex) {
+        return ResponseEntity.status(ex.getStatusCode()).body(Map.of("error", ex.getReason()));
+    }
+
+    @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
+    public ResponseEntity<Map<String, String>> malformedRequest() {
+        return status(HttpStatus.BAD_REQUEST, "Invalid request body");
+    }
+
+    @ExceptionHandler(org.springframework.web.servlet.resource.NoResourceFoundException.class)
+    public ResponseEntity<Map<String, String>> noRoute() {
+        return status(HttpStatus.NOT_FOUND, "Not found");
     }
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, String>> unexpected(Exception ex) {
+        org.slf4j.LoggerFactory.getLogger(GlobalExceptionHandler.class).error("Request failed", ex);
         return status(HttpStatus.INTERNAL_SERVER_ERROR, "Internal server error");
     }
 

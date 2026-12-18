@@ -2,6 +2,7 @@ package com.autoops.entity;
 
 import jakarta.persistence.*;
 import java.time.Instant;
+import java.util.UUID;
 
 @Entity
 @Table(name = "users")
@@ -21,6 +22,8 @@ public class User {
 
     private boolean enabled = true;
 
+    private UUID sessionId;
+
     private Instant createdAt = Instant.now();
 
     // getters and setters
@@ -38,6 +41,9 @@ public class User {
 
     public boolean isEnabled() { return enabled; }
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
+
+    public UUID getSessionId() { return sessionId; }
+    public void setSessionId(UUID sessionId) { this.sessionId = sessionId; }
 
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
