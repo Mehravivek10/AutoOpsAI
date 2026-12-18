@@ -43,6 +43,10 @@ Metrics and schema-change events expire after 30 days by default. Set the window
 - [High-Level Design](docs/architecture/AutoOpsAI-HLD.png)
 - [Low-Level Design](docs/architecture/AutoOpsAI-LLD.png)
 
+## Architecture
+- [High-Level Design](docs/architecture/AutoOpsAI-HLD.png)
+- [Low-Level Design](docs/architecture/AutoOpsAI-LLD.png)
+
 ## Frontend
 ```bash
 cd frontend
