@@ -40,6 +40,12 @@ public class GlobalExceptionHandler {
         return status(HttpStatus.BAD_REQUEST, message);
     }
 
+    @ExceptionHandler(org.springframework.web.bind.MissingServletRequestParameterException.class)
+    public ResponseEntity<Map<String, String>> missingParameter(
+            org.springframework.web.bind.MissingServletRequestParameterException ex) {
+        return status(HttpStatus.BAD_REQUEST, "Missing parameter: " + ex.getParameterName());
+    }
+
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<Map<String, String>> mismatch(MethodArgumentTypeMismatchException ex) {
         return status(HttpStatus.BAD_REQUEST, "Invalid parameter: " + ex.getName());

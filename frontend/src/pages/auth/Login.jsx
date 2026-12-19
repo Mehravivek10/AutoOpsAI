@@ -1,3 +1,4 @@
+import HomeButton from '../../shared/components/HomeButton'
 import { useState } from 'react'
 import { Alert, Box, Button, Container, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
 import { useNavigate } from 'react-router-dom'
@@ -40,6 +41,7 @@ export default function Login() {
       </Box>
       <Box sx={{ display: 'grid', placeItems: 'center', p: { xs: 3, md: 8 } }}>
         <Container maxWidth="xs" disableGutters>
+          <HomeButton sx={{ mb: 3 }} />
           <Box component="form" onSubmit={submit} display="flex" flexDirection="column" gap={2.25}>
             <Box>
               <Typography variant="h3">{mode === 'login' ? 'Welcome back' : 'Create account'}</Typography>

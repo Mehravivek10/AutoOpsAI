@@ -1,6 +1,7 @@
 package com.autoops.repository;
 
 import com.autoops.entity.MetricEntity;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
@@ -15,5 +16,7 @@ public interface MetricRepository extends JpaRepository<MetricEntity, UUID> {
     List<MetricEntity> findTop100ByResourceIdOrderByCreatedAtDesc(UUID resourceId);
     Optional<MetricEntity> findFirstByResourceIdAndMetricTypeAndMetricValueOrderByCreatedAtDesc(
             UUID resourceId, String metricType, Double metricValue);
+    List<MetricEntity> findByResourceIdAndMetricTypeOrderByCreatedAtDescIdDesc(
+            UUID resourceId, String metricType, Pageable pageable);
     long countByResourceId(UUID resourceId);
 }

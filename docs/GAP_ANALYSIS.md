@@ -14,6 +14,21 @@ AutoOpsAI connects a React SPA to a Spring Boot API and STOMP broker. PostgreSQL
 | Deployment and CI | Use same-origin API access by default in Compose. Run the backend CI suite with PostgreSQL. API docs are opt-in and Actuator metrics require the operator role. |
 | Public deployment | Enforce per-client authentication rate limits, per-account monitoring quotas and scheduled metric retention. Use the [public deployment overlay](PUBLIC_DEPLOYMENT.md) to restrict outbound probes to a dedicated egress proxy. |
 
+## Where account data is stored
+
+- PostgreSQL's `users` table holds the username, BCrypt password hash, roles, enabled flag, creation time, and current session ID. Registration collects a username and password. The schema has no separate name, email, or phone fields, although a username can itself contain personal information.
+- The `refresh_tokens` table stores a SHA-256 digest of each refresh token, its user ID, expiry, and rotation or revocation metadata. The browser keeps the access token in memory and the refresh token in an HttpOnly cookie.
+- Resources, dashboards, and alert rules are linked to their owner by user ID. Monitoring data can include the target URL and numeric values from the target response. Use public URLs that contain no keys or other secrets.
+- Docker Compose stores PostgreSQL data in the named `postgres-data` volume, mounted at `/var/lib/postgresql/data` inside the database container. The volume is scoped to the Compose project and persists across container rebuilds. Metric retention does not delete accounts.
+
+For a database administrator, this query shows the account register without returning credential hashes.
+
+```sql
+SELECT id, username, roles, enabled, created_at
+FROM users
+ORDER BY created_at DESC;
+```
+
 ## Session integration
 
 To call an auth endpoint from a separate client, include `X-AutoOps-Auth: 1` on each auth POST and use a cookie jar. Register and login accept a JSON object with `username` and `password`. Register, login and refresh return `accessToken` and `username`. Refresh and logout take the `autoops_refresh` cookie. The old JSON refresh-token fields are retired. Send `Authorization: Bearer <token>` on protected API calls and on STOMP CONNECT. A separate programmatic API credential flow is a future feature.
@@ -25,6 +40,8 @@ To call an auth endpoint from a separate client, include `X-AutoOps-Auth: 1` on 
 | Priority | Finding | Acceptance criteria |
 | --- | --- | --- |
 | Before serving public traffic | The public overlay needs a host TLS endpoint, durable database backups and environment-specific security settings. | Configure TLS and a trusted client-IP handoff. Test the limits and validate egress policy in the target infrastructure. |
+| Account lifecycle | Registration currently has no self-service recovery, export, or deletion. | Define data ownership and retention, add verified recovery, and test account deletion and export with tenant isolation. |
+| Monitoring experience | Metric history is sample-based and collection timestamps differ from source timestamps. | Add time-range queries, downsampled history, and support for source event timestamps and field selection. |
 | Before scaling monitoring | Cleanup is bounded per run and collectors run in one backend process. | Observe cleanup throughput under expected volume, add rollups as needed, and enforce one collector per resource before running multiple backend instances. |
 | Next product iteration | Regeneration deletes the current widgets and can create a second dashboard. Dashboard generation has no durable job queue and may mark existing dashboards failed when a new attempt encounters an error. | Make generation idempotent per resource and replace dashboard/widget data in one committed operation. Track job status and verify that a failed attempt leaves the last successful dashboard usable. |
 | Next product iteration | Alert rules have create/list/delete endpoints. The source tree has no threshold evaluator or notification delivery worker. | Evaluate a rule against incoming metrics, deduplicate notifications, record delivery status and exercise the full path with an integration test. |

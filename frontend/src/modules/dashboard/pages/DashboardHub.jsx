@@ -1,405 +1,383 @@
-import { useCallback, useEffect, useState } from 'react'
-import { Alert, Avatar, Box, Button, Card, CardContent, Chip, Grid, IconButton, Stack, Typography } from '@mui/material'
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { useNavigate } from 'react-router-dom'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  Alert, AppBar, Box, Button, Card, CardContent, Chip, Grid, Pagination,
+  Stack, Switch, FormControlLabel, TextField, Toolbar, Typography,
+} from '@mui/material'
+import { createTheme, ThemeProvider } from '@mui/material/styles'
+import { Link, useLocation } from 'react-router-dom'
+import SockJS from 'sockjs-client'
+import { Client } from '@stomp/stompjs'
 import ApiClient from '../../../services/api/ApiClient'
 import { signOut } from '../../../services/api/SessionService'
 import { useAuthStore } from '../../../store/authStore'
 import { API_ENDPOINTS } from '../../../services/api/ApiEndpoints'
 import { API_BASE_URL } from '../../../constants/ApiConstants'
-import SockJS from 'sockjs-client'
-import { Client } from '@stomp/stompjs'
+import theme from '../../../theme/theme'
+import ROUTES from '../../../routes/RouteConstants'
+import HomeButton from '../../../shared/components/HomeButton'
+import MetricsPanel from '../components/MetricsPanel'
+import useDashboardPolling from '../useDashboardPolling'
 
-const navItems = ['Overview', 'Resources', 'Dashboards', 'Automations', 'Alerts']
+const PAGE_SIZE = 20
+const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
-const DashboardHub = () => {
-  const [resources, setResources] = useState([])
-  const [dashboards, setDashboards] = useState([])
-  const [metricData, setMetricData] = useState([])
-  const [resourceQuality, setResourceQuality] = useState(null)
-  const [requestedResourceId, setRequestedResourceId] = useState(null)
-  const selectedResourceId = requestedResourceId || resources[0]?.id || null
-  const [error, setError] = useState('')
-  const [progress, setProgress] = useState('')
-  const navigate = useNavigate()
+function readMode() {
+  try {
+    const saved = localStorage.getItem('autoops-dashboard-theme')
+    if (saved === 'light' || saved === 'dark') return saved
+  } catch {
+    // Theme selection remains available in memory if browser storage is disabled.
+  }
+  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+}
+
+function monitoringTheme(mode) {
+  const palette = mode === 'dark'
+    ? {
+        mode, primary: { main: '#aca4ff', contrastText: '#16112e' },
+        background: { default: '#10121f', paper: '#191d2c' },
+      }
+    : {
+        mode, primary: { main: '#4940c5', contrastText: '#ffffff' },
+        background: { default: '#f4f5fb', paper: '#ffffff' },
+      }
+  return createTheme({
+    palette, typography: theme.typography, shape: { borderRadius: 12 },
+    components: {
+      MuiButton: { defaultProps: { disableElevation: true } },
+      MuiCard: { styleOverrides: { root: { backgroundImage: 'none' } } },
+      MuiTextField: { defaultProps: { size: 'small' } },
+    },
+  })
+}
+
+function formatTime(value) {
+  const timestamp = typeof value === 'number' ? value : Date.parse(value)
+  return Number.isFinite(timestamp) ? dateTime.format(timestamp) : '—'
+}
+
+function StatusChip({ status }) {
+  return <Chip size="small" color={status === 'ACTIVE' || status === 'FRESH' ? 'success' : status === 'STALE' || status === 'FAILED' ? 'error' : 'default'}
+    label={status?.toLowerCase().replaceAll('_', ' ') || 'unknown'} sx={{ textTransform: 'capitalize' }} />
+}
+
+export default function DashboardHub() {
+  const location = useLocation()
   const { accessToken, username } = useAuthStore((state) => state.session)
+  const [mode, setMode] = useState(readMode)
+  const workspaceTheme = useMemo(() => monitoringTheme(mode), [mode])
+  const [page, setPage] = useState(1)
+  const [listing, setListing] = useState(null)
+  const [search, setSearch] = useState('')
+  const [requestedId, setRequestedId] = useState(location.state?.resourceId ?? '')
+  const [snapshot, setSnapshot] = useState(null)
+  const [autoRefresh, setAutoRefresh] = useState(true)
+  const [refreshVersion, setRefreshVersion] = useState(0)
+  const [notice, setNotice] = useState(null)
+  const [progress, setProgress] = useState(null)
+  const [busy, setBusy] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
-  const [updatingResourceId, setUpdatingResourceId] = useState(null)
-
-  const loadMetrics = useCallback(async (resourceId) => {
-    try {
-      const { data } = await ApiClient.get(`${API_ENDPOINTS.METRICS}/resource/${resourceId}`)
-      setMetricData(data.data || [])
-    } catch (err) {
-      setError(err.response?.data?.error || 'Failed to load metrics')
-    }
-  }, [])
-
-  const loadResourceQuality = useCallback(async (resourceId) => {
-    try {
-      const { data } = await ApiClient.get(API_ENDPOINTS.RESOURCE_QUALITY(resourceId))
-      setResourceQuality(data.data || null)
-    } catch (err) {
-      setError(err.response?.data?.error || 'Failed to load data quality')
-    }
-  }, [])
+  const rows = listing?.page === page ? listing.resources : []
+  const resource = rows.find((row) => row.id === requestedId) || rows[0]
+  const resourceId = resource?.id
+  const selected = snapshot?.id === resourceId ? snapshot : null
+  const selectedProgress = progress?.resourceId === resourceId ? progress : null
+  const visibleResources = rows.filter((row) =>
+    [row.resourceName, row.resourceType, row.resourceUrl].some((value) => value?.toLowerCase().includes(search.trim().toLowerCase())),
+  )
 
   useEffect(() => {
-    ApiClient.get(API_ENDPOINTS.RESOURCES)
-      .then(({ data }) => setResources(data.data.content || []))
-      .catch((err) => setError(err.response?.data?.error || 'Failed to load resources'))
-  }, [])
+    const controller = new AbortController()
+    ApiClient.get(API_ENDPOINTS.RESOURCES, {
+      params: { page: page - 1, size: PAGE_SIZE, sort: 'createdAt,desc' },
+      signal: controller.signal,
+    }).then(({ data }) => {
+      if (!controller.signal.aborted) {
+        setListing({ page, resources: data.data.content, total: data.data.totalElements, pages: data.data.totalPages })
+      }
+    }).catch((error) => {
+      if (!controller.signal.aborted) {
+        setNotice({ severity: 'error', text: error.response?.data?.error || 'Unable to load your resources.' })
+      }
+    })
+    return () => controller.abort()
+  }, [page])
 
-  useEffect(() => {
-    if (!selectedResourceId) return undefined
-    const refresh = () => {
-      loadMetrics(selectedResourceId)
-      loadResourceQuality(selectedResourceId)
-    }
-    const firstLoad = window.setTimeout(refresh, 0)
-    const timer = window.setInterval(refresh, 15000)
-    return () => {
-      window.clearTimeout(firstLoad)
-      window.clearInterval(timer)
-    }
-  }, [loadMetrics, loadResourceQuality, selectedResourceId])
+  const load = useCallback(async (signal) => {
+    if (!resourceId) return
+    const endpoints = [
+      ['samples', API_ENDPOINTS.RESOURCE_METRICS(resourceId)],
+      ['quality', API_ENDPOINTS.RESOURCE_QUALITY(resourceId)],
+      ['dashboards', API_ENDPOINTS.DASHBOARDS + '/resource/' + resourceId],
+    ]
+    const results = await Promise.allSettled(endpoints.map(([, url]) => ApiClient.get(url, { signal })))
+    if (signal.aborted) return
+    setSnapshot((previous) => {
+      const next = previous?.id === resourceId ? { ...previous } : { id: resourceId }
+      next.failed = []
+      results.forEach((result, index) => {
+        const field = endpoints[index][0]
+        if (result.status === 'fulfilled') next[field] = result.value.data.data
+        else next.failed.push(field)
+      })
+      if (!next.failed.length) next.refreshedAt = Date.now()
+      return next
+    })
+  }, [resourceId])
+
+  useDashboardPolling(load, autoRefresh, refreshVersion)
 
   useEffect(() => {
     if (!accessToken) return undefined
 
     const stomp = new Client({
       webSocketFactory: () => new SockJS(new URL('/ws', new URL(API_BASE_URL, window.location.origin)).toString()),
-      connectHeaders: { Authorization: `Bearer ${accessToken}` },
+      connectHeaders: { Authorization: 'Bearer ' + accessToken },
       reconnectDelay: 5000,
       onConnect: () => {
         stomp.subscribe('/user/queue/dashboard-progress', (message) => {
           const event = JSON.parse(message.body)
-          setProgress(event.message || `Dashboard ${event.status || ''}`)
+          setProgress(event)
+          if (autoRefresh && event.status === 'COMPLETED') {
+            setRefreshVersion((current) => current + 1)
+          }
         })
       },
     })
     stomp.activate()
     return () => { void stomp.deactivate() }
-  }, [accessToken])
+  }, [accessToken, autoRefresh])
 
-  async function loadDashboards(resourceId) {
+  function changeTheme() {
+    const next = mode === 'dark' ? 'light' : 'dark'
+    setMode(next)
     try {
-      const { data } = await ApiClient.get(`${API_ENDPOINTS.DASHBOARDS}/resource/${resourceId}`)
-      setDashboards(data.data || [])
-    } catch (err) {
-      setError(err.response?.data?.error || 'Failed to load dashboards')
+      localStorage.setItem('autoops-dashboard-theme', next)
+    } catch {
+      // The current view still uses the selected theme.
     }
   }
 
-  async function action(path) {
+  async function runAction(request, successMessage) {
+    setBusy(true)
+    setNotice(null)
     try {
-      await ApiClient.post(path)
-    } catch (err) {
-      setError(err.response?.data?.error || 'Action failed')
-    }
-  }
-
-  async function toggleMonitoring(resource) {
-    const operation = resource.status === 'ACTIVE' ? 'disable' : 'enable'
-    setUpdatingResourceId(resource.id)
-    setError('')
-    try {
-      const { data } = await ApiClient.patch(`${API_ENDPOINTS.RESOURCES}/${resource.id}/${operation}`)
-      setResources((current) => current.map((entry) => entry.id === resource.id ? data.data : entry))
-    } catch (err) {
-      setError(err.response?.data?.error || 'Unable to update monitoring')
+      await request()
+      setNotice({ severity: 'success', text: successMessage })
+      setRefreshVersion((current) => current + 1)
+    } catch (error) {
+      setNotice({ severity: 'error', text: error.response?.data?.error || 'The action failed. Try again.' })
     } finally {
-      setUpdatingResourceId(null)
+      setBusy(false)
     }
+  }
+
+  function toggleMonitoring() {
+    const action = resource.status === 'ACTIVE' ? 'disable' : 'enable'
+    const id = resource.id
+    return runAction(async () => {
+      const { data } = await ApiClient.patch(API_ENDPOINTS.RESOURCES + '/' + id + '/' + action)
+      setListing((previous) => previous ? {
+        ...previous, resources: previous.resources.map((row) => row.id === id ? data.data : row),
+      } : previous)
+    }, action === 'disable' ? 'Monitoring paused.' : 'Monitoring resumed.')
   }
 
   async function logout() {
     setSigningOut(true)
     try {
       await signOut()
-    } catch (err) {
-      setError(err.response?.data?.error || 'Could not sign out. Try again.')
+    } catch (error) {
+      setNotice({ severity: 'error', text: error.response?.data?.error || 'Could not sign out. Try again.' })
       setSigningOut(false)
     }
   }
 
-  const activeCount = resources.filter((resource) => resource.status === 'ACTIVE').length
-  const chartData = metricData
-    .filter((metric) => metric.metricType === 'AVAILABILITY')
-    .slice(0, 24)
-    .reverse()
-    .map((metric) => ({
-      time: metric.createdAt
-        ? new Date(metric.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-        : 'Now',
-      value: metric.metricValue ?? 0,
-    }))
-  const latestAvailability = chartData.length ? chartData[chartData.length - 1].value : null
-  const selectedQuality = resourceQuality?.resourceId === selectedResourceId ? resourceQuality : null
-  const schemaChangeCount = selectedQuality?.recentSchemaChanges?.length || 0
-  const recentSchemaChanges = selectedQuality?.recentSchemaChanges?.slice(0, 3) || []
-  const latestDataFields = []
-  const seenMetricTypes = new Set()
-  for (const metric of metricData) {
-    if (!metric.metricType?.startsWith('DATA_') || seenMetricTypes.has(metric.metricType)) continue
-    seenMetricTypes.add(metric.metricType)
-    let metadata
-    try {
-      metadata = JSON.parse(metric.metadata || '{}')
-    } catch {
-      metadata = {}
-    }
-    if (!metadata || typeof metadata !== 'object') metadata = {}
-    latestDataFields.push({
-      label: metadata.jsonPath?.replace(/^\$\./, '') || metric.metricType.replace(/^DATA_/, '').toLowerCase().replaceAll('_', '.'),
-      value: metric.metricValue,
-      unit: metadata.unit || '',
-    })
-  }
+  const quality = selected?.quality
+  const dashboards = selected?.dashboards || []
 
   return (
-    <Box sx={{ minHeight: '100vh', bgcolor: '#f7f8fc', display: 'flex' }}>
-      <Box component="aside" sx={{
-        width: 232, flexShrink: 0, minHeight: '100vh', bgcolor: '#fff',
-        borderRight: '1px solid #e8eaf0', px: 2, py: 2.5,
-        display: { xs: 'none', md: 'flex' }, flexDirection: 'column',
-      }}>
-        <Stack direction="row" alignItems="center" spacing={1.25} px={1} mb={4}>
-          <Box sx={{ width: 32, height: 32, borderRadius: 2, bgcolor: 'primary.main', color: '#fff', display: 'grid', placeItems: 'center', fontWeight: 800 }}>A</Box>
-          <Typography variant="h6">AutoOps AI</Typography>
-        </Stack>
+    <ThemeProvider theme={workspaceTheme}>
+      <Box sx={{ minHeight: '100vh', bgcolor: 'background.default', color: 'text.primary' }}>
+        <AppBar position="sticky" color="inherit" elevation={0} sx={{ bgcolor: 'background.paper', borderBottom: '1px solid', borderColor: 'divider' }}>
+          <Toolbar sx={{ flexWrap: 'wrap', justifyContent: 'space-between', gap: 1, py: 1.25, width: '100%', maxWidth: 1480, mx: 'auto' }}>
+            <Stack direction="row" spacing={1.5} alignItems="center">
+              <Box sx={{ bgcolor: 'primary.main', color: 'primary.contrastText', px: 1.25, py: 0.65, borderRadius: 2, fontWeight: 800 }}>A</Box>
+              <Typography fontWeight={800}>AutoOpsAI</Typography>
+            </Stack>
+            <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+              <HomeButton />
+              <Button color="inherit" variant="outlined" onClick={changeTheme}>{mode === 'dark' ? 'Light mode' : 'Dark mode'}</Button>
+              <Button color="inherit" onClick={logout} disabled={signingOut}>Sign out</Button>
+            </Stack>
+          </Toolbar>
+        </AppBar>
 
-        <Typography variant="caption" color="text.secondary" fontWeight={800} px={1.25} mb={1} sx={{ letterSpacing: 1 }}>WORKSPACE</Typography>
-        <Stack spacing={0.5}>
-          {navItems.map((label, index) => (
-            <Button key={label} color={index === 0 ? 'primary' : 'inherit'}
-              startIcon={<Box component="span" sx={{ width: 18, height: 18, borderRadius: '5px', border: '1.5px solid currentColor', opacity: index === 0 ? 1 : 0.65 }} />}
-              sx={{ justifyContent: 'flex-start', px: 1.25, minHeight: 42, bgcolor: index === 0 ? 'primary.light' : 'transparent', color: index === 0 ? 'primary.main' : 'text.secondary' }}>
-              {label}
-            </Button>
-          ))}
-        </Stack>
-
-        <Box sx={{ mt: 'auto' }}>
-          <Button fullWidth variant="outlined" onClick={() => navigate('/resources/onboard')} sx={{ mb: 2 }}>Add resource</Button>
-          <Stack direction="row" alignItems="center" spacing={1.25} px={0.5}>
-            <Avatar sx={{ width: 34, height: 34, bgcolor: '#eeeeff', color: 'primary.main', fontSize: 13 }}>
-              {(username || 'U')[0].toUpperCase()}
-            </Avatar>
-            <Box sx={{ minWidth: 0, flex: 1 }}>
-              <Typography variant="body2" fontWeight={700} noWrap>{username || 'User'}</Typography>
-              <Typography variant="caption" color="text.secondary">Personal workspace</Typography>
+        <Box component="main" sx={{ maxWidth: 1480, mx: 'auto', px: { xs: 2, sm: 3, lg: 4 }, py: { xs: 3, md: 4 } }}>
+          <Stack direction={{ xs: 'column', sm: 'row' }} alignItems={{ sm: 'center' }} justifyContent="space-between" gap={2} mb={3}>
+            <Box>
+              <Typography variant="h2" component="h1">Monitoring workspace</Typography>
+              <Typography variant="body2" color="text.secondary">{username}</Typography>
             </Box>
-            <IconButton size="small" onClick={logout} disabled={signingOut} title="Sign out" aria-label="Sign out">
-              <Box component="span" sx={{ fontSize: 16 }}>↗</Box>
-            </IconButton>
+            <Button component={Link} to={ROUTES.RESOURCE_ONBOARD} variant="contained" sx={{ alignSelf: { xs: 'flex-start', sm: 'auto' } }}>
+              Add resource
+            </Button>
           </Stack>
-        </Box>
-      </Box>
+          {notice && <Alert severity={notice.severity} onClose={() => setNotice(null)} sx={{ mb: 2 }}>{notice.text}</Alert>}
 
-      <Box component="main" sx={{ flex: 1, minWidth: 0 }}>
-        <Box component="header" sx={{ height: 72, px: { xs: 2.5, lg: 4 }, display: 'flex', alignItems: 'center', justifyContent: 'space-between', bgcolor: '#fff', borderBottom: '1px solid #e8eaf0' }}>
-          <Box>
-            <Typography variant="h4">Operations overview</Typography>
-            <Typography variant="caption" color="text.secondary">Live performance across all resources</Typography>
-          </Box>
-          <Stack direction="row" spacing={1}>
-            <Chip label="Live" size="small" sx={{ bgcolor: '#edf8f3', color: '#16865b', '&::before': { content: '""', width: 6, height: 6, borderRadius: '50%', bgcolor: '#22a06b', mr: 0.75 } }} />
-            <Button onClick={logout} disabled={signingOut} sx={{ display: { xs: 'inline-flex', md: 'none' } }}>Sign out</Button>
-          </Stack>
-        </Box>
-
-        <Box sx={{ px: { xs: 2.5, lg: 4 }, py: 3.5, maxWidth: 1480, mx: 'auto' }}>
-          {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
-          {progress && <Alert severity="info" sx={{ mb: 2 }}>{progress}</Alert>}
-
-          <Grid container spacing={2} mb={2.5}>
-            {[
-              ['Total resources', resources.length, 'Across all environments'],
-              ['Active resources', activeCount, `${resources.length ? Math.round(activeCount / resources.length * 100) : 0}% availability`],
-              ['Open alerts', 0, 'No critical incidents'],
-              ['Dashboards', dashboards.length, 'Generated this workspace'],
-            ].map(([label, value, detail]) => (
-              <Grid item xs={12} sm={6} lg={3} key={label}>
-                <Card>
-                  <CardContent sx={{ p: 2.25, '&:last-child': { pb: 2.25 } }}>
-                    <Typography variant="body2" color="text.secondary" mb={1}>{label}</Typography>
-                    <Typography variant="h3" mb={0.5}>{value}</Typography>
-                    <Typography variant="caption" color="text.secondary">{detail}</Typography>
-                  </CardContent>
-                </Card>
-              </Grid>
-            ))}
-          </Grid>
-
-          <Grid container spacing={2}>
-            {selectedResourceId && (
-              <Grid item xs={12}>
-                <Card>
-                  <CardContent sx={{ p: 2.5 }}>
-                    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ xs: 'start', sm: 'center' }} justifyContent="space-between">
-                      <Box>
-                        <Typography variant="h6">Data trust</Typography>
-                        <Typography variant="caption" color="text.secondary">
-                          {selectedQuality?.lastSuccessfulPollAt
-                            ? `Last successful check ${new Date(selectedQuality.lastSuccessfulPollAt).toLocaleString()}`
-                            : 'Waiting for the first successful source check'}
-                        </Typography>
-                      </Box>
-                      <Stack direction="row" spacing={1} alignItems="center">
-                        <Chip
-                          label={selectedQuality?.freshnessStatus || 'LOADING'}
-                          color={selectedQuality?.freshnessStatus === 'FRESH' ? 'success' : selectedQuality?.freshnessStatus === 'STALE' ? 'error' : 'default'}
-                          size="small"
-                        />
-                        <Chip
-                          label={selectedQuality ? `${Object.keys(selectedQuality.schema || {}).length} fields tracked` : 'Schema loading'}
-                          variant="outlined"
-                          size="small"
-                        />
-                        {selectedQuality && <Chip label={`${schemaChangeCount} recent changes`} variant="outlined" size="small" />}
-                      </Stack>
-                    </Stack>
-                    {recentSchemaChanges.length > 0 && (
-                      <Stack spacing={0.75} mt={2}>
-                        {recentSchemaChanges.map((event) => {
-                          const added = Object.keys(event.changes?.added || {})
-                          const removed = Object.keys(event.changes?.removed || {})
-                          const changed = Object.keys(event.changes?.changedTypes || {})
-                          const affectedPaths = [...added, ...removed, ...changed].slice(0, 4)
-                          return (
-                            <Typography key={event.id} variant="body2" color="text.secondary">
-                              Schema changed {new Date(event.observedAt).toLocaleString()}
-                              {affectedPaths.length ? ` · ${affectedPaths.join(', ')}` : ''}
-                            </Typography>
-                          )
-                        })}
-                      </Stack>
-                    )}
-                  </CardContent>
-                </Card>
-              </Grid>
-            )}
-            <Grid item xs={12} lg={8}>
-              <Card sx={{ height: 360 }}>
-                <CardContent sx={{ p: 3, height: '100%' }}>
-                  <Stack direction="row" justifyContent="space-between" alignItems="start" mb={2}>
-                    <Box><Typography variant="h6">System availability</Typography><Typography variant="caption" color="text.secondary">Last 12 hours</Typography></Box>
-                    <Chip label={latestAvailability == null ? 'No data' : `${latestAvailability.toFixed(1)}%`} size="small" sx={{ bgcolor: '#edf8f3', color: '#16865b', fontWeight: 800 }} />
+          <Grid container spacing={2.5} alignItems="start">
+            <Grid item xs={12} md={4} lg={3}>
+              <Card variant="outlined">
+                <CardContent sx={{ p: 2 }}>
+                  <Stack direction="row" alignItems="center" justifyContent="space-between" mb={2}>
+                    <Typography variant="h3">Resources</Typography>
+                    {listing && <Chip size="small" variant="outlined" label={listing.total} />}
                   </Stack>
-                  <Box sx={{ height: 270 }}>
-                    <ResponsiveContainer width="100%" height="100%">
-                      <AreaChart data={chartData} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
-                        <defs><linearGradient id="availability" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#5b5bd6" stopOpacity={0.22}/><stop offset="95%" stopColor="#5b5bd6" stopOpacity={0}/></linearGradient></defs>
-                        <CartesianGrid stroke="#eef0f5" vertical={false} />
-                        <XAxis dataKey="time" axisLine={false} tickLine={false} tick={{ fill: '#8a90a3', fontSize: 12 }} dy={8} />
-                        <YAxis domain={[0, 100]} axisLine={false} tickLine={false} tick={{ fill: '#8a90a3', fontSize: 12 }} tickFormatter={(value) => `${value}%`} />
-                        <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid #e8eaf0', boxShadow: '0 8px 24px rgba(23,25,39,.08)' }} />
-                        <Area type="monotone" dataKey="value" stroke="#5b5bd6" strokeWidth={2.5} fill="url(#availability)" />
-                      </AreaChart>
-                    </ResponsiveContainer>
-                  </Box>
-                </CardContent>
-              </Card>
-            </Grid>
-
-            <Grid item xs={12} lg={4}>
-              <Card sx={{ height: 360 }}>
-                <CardContent sx={{ p: 3 }}>
-                  <Typography variant="h6" mb={2}>Recent resources</Typography>
-                  <Stack spacing={1}>
-                    {resources.slice(0, 5).map((resource) => (
-                      <Box key={resource.id} sx={{ display: 'flex', alignItems: 'center', gap: 1.25, p: 1.25, borderRadius: 2, border: '1px solid #eef0f5' }}>
-                        <Avatar sx={{ width: 34, height: 34, bgcolor: '#f0f0ff', color: 'primary.main', fontSize: 12 }}>{(resource.resourceName || 'R')[0]}</Avatar>
-                        <Box sx={{ flex: 1, minWidth: 0 }}>
-                          <Typography variant="body2" fontWeight={700} noWrap>{resource.resourceName}</Typography>
-                          <Typography variant="caption" color="text.secondary" noWrap>{resource.resourceType}</Typography>
-                        </Box>
-                        <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: resource.status === 'ACTIVE' ? '#22a06b' : '#aab0bf' }} />
-                      </Box>
+                  <TextField fullWidth label="Search listed resources" value={search} onChange={(event) => setSearch(event.target.value)} />
+                  <Stack spacing={1} mt={1.5}>
+                    {visibleResources.map((row) => (
+                      <Button key={row.id} onClick={() => setRequestedId(row.id)} aria-pressed={resourceId === row.id}
+                        sx={{
+                          display: 'block', textAlign: 'left', width: '100%', minWidth: 0, px: 1.25, py: 1,
+                          border: '1px solid', borderColor: resourceId === row.id ? 'primary.main' : 'divider',
+                          bgcolor: resourceId === row.id ? 'action.selected' : 'transparent',
+                          color: 'text.primary',
+                        }}
+                      >
+                        <Typography variant="body2" fontWeight={750} noWrap>{row.resourceName}</Typography>
+                        <Typography variant="caption" color="text.secondary">{row.resourceType} · {row.status?.toLowerCase()}</Typography>
+                      </Button>
                     ))}
-                    {!resources.length && <Typography variant="body2" color="text.secondary" py={4} textAlign="center">No resources onboarded yet.</Typography>}
+                    {!visibleResources.length && (
+                      <Typography variant="body2" color="text.secondary" py={2}>
+                        {!listing ? 'Waiting for resources' : rows.length ? 'No matching resources on this page.' : 'No resources on this page.'}
+                      </Typography>
+                    )}
                   </Stack>
+                  {listing?.pages > 1 && <Pagination count={listing.pages} page={page} size="small"
+                    onChange={(_, next) => setPage(next)} sx={{ mt: 2 }} />}
                 </CardContent>
               </Card>
             </Grid>
 
-            <Grid item xs={12}>
-              <Card>
-                <CardContent sx={{ p: 3 }}>
-                  <Typography variant="h6">Live data from API</Typography>
-                  <Typography variant="caption" color="text.secondary">
-                    Numeric values extracted from the latest response
-                    {resources.find((resource) => resource.id === selectedResourceId)?.resourceName
-                      ? ` · ${resources.find((resource) => resource.id === selectedResourceId).resourceName}`
-                      : ''}
-                  </Typography>
-                  {latestDataFields.length ? (
-                    <Grid container spacing={1.5} mt={1}>
-                      {latestDataFields.slice(0, 12).map((field) => (
-                        <Grid item xs={12} sm={6} md={3} key={field.label}>
-                          <Box sx={{ p: 1.5, border: '1px solid #eef0f5', borderRadius: 2 }}>
-                            <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>{field.label}</Typography>
-                            <Typography variant="h6">{field.value ?? '—'}{field.unit ? ` ${field.unit}` : ''}</Typography>
-                          </Box>
-                        </Grid>
-                      ))}
-                    </Grid>
-                  ) : (
-                    <Typography variant="body2" color="text.secondary" py={2}>
-                      No numeric values collected yet. The first update arrives after the next monitoring interval.
+            <Grid item xs={12} md={8} lg={9}>
+              {!resource ? (
+                <Card variant="outlined">
+                  <CardContent sx={{ p: { xs: 3, md: 5 } }}>
+                    <Typography variant="h3">{!listing ? 'Loading workspace' : 'Choose a resource to explore'}</Typography>
+                    <Typography variant="body2" color="text.secondary" mt={1}>
+                      {listing?.total === 0 ? 'Add a website or a public JSON API to see metrics here.' : 'Metrics appear here for the selected resource.'}
                     </Typography>
-                  )}
-                </CardContent>
-              </Card>
-            </Grid>
-
-            <Grid item xs={12}>
-              <Card>
-                <CardContent sx={{ p: 3 }}>
-                  <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'start', sm: 'center' }} mb={2}>
-                    <Box><Typography variant="h6">Resource health</Typography><Typography variant="caption" color="text.secondary">Monitor and manage connected services</Typography></Box>
-                    <Button variant="outlined" onClick={() => navigate('/resources/onboard')}>Add resource</Button>
-                  </Stack>
-                  {resources.map((resource) => (
-                    <Box key={resource.id} sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1.6fr 1fr 1fr' }, alignItems: 'center', gap: 1.5, py: 1.5, borderTop: '1px solid #eef0f5' }}>
-                      <Box><Typography variant="body2" fontWeight={700}>{resource.resourceName}</Typography><Typography variant="caption" color="text.secondary">{resource.resourceUrl}</Typography></Box>
-                      <Chip label={resource.status} size="small" color={resource.status === 'ACTIVE' ? 'success' : 'default'} sx={{ justifySelf: { sm: 'start' } }} />
-                      <Stack direction="row" spacing={1} justifyContent={{ xs: 'start', sm: 'end' }}>
-                        <Button size="small" variant="text" onClick={() => { setRequestedResourceId(resource.id); loadDashboards(resource.id) }}>View</Button>
-                        <Button size="small" variant="text" disabled={updatingResourceId !== null}
-                          onClick={() => toggleMonitoring(resource)}>
-                          {resource.status === 'ACTIVE' ? 'Pause monitoring' : 'Resume monitoring'}
-                        </Button>
-                        <Button size="small" variant="text" onClick={() => action(`${API_ENDPOINTS.DASHBOARDS}/generate/${resource.id}`)}>Generate</Button>
-                      </Stack>
-                    </Box>
-                  ))}
-                  {!resources.length && <Typography variant="body2" color="text.secondary" py={3}>Your connected resources will appear here.</Typography>}
-                </CardContent>
-              </Card>
-            </Grid>
-
-            {dashboards.map((dashboard) => (
-              <Grid item xs={12} key={dashboard.id}>
-                <Card>
-                  <CardContent>
-                    <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'start', sm: 'center' }} gap={1}>
-                      <Box><Typography variant="h6">{dashboard.dashboardName}</Typography><Typography variant="caption" color="text.secondary">{dashboard.status}</Typography></Box>
-                      <Stack direction="row" spacing={1}>
-                        <Button size="small" variant="outlined" onClick={() => action(`${API_ENDPOINTS.DASHBOARDS}/${dashboard.id}/refresh`)}>Refresh</Button>
-                        <Button size="small" variant="text" onClick={() => action(`${API_ENDPOINTS.DASHBOARDS}/${dashboard.id}/regenerate`)}>Regenerate</Button>
-                      </Stack>
-                    </Stack>
+                    {listing?.total === 0 && <Button component={Link} to={ROUTES.RESOURCE_ONBOARD} sx={{ mt: 2 }} variant="outlined">Browse data sources</Button>}
                   </CardContent>
                 </Card>
-              </Grid>
-            ))}
+              ) : (
+                <Stack spacing={2}>
+                  <Card variant="outlined">
+                    <CardContent sx={{ p: { xs: 2, md: 3 } }}>
+                      <Stack direction={{ xs: 'column', xl: 'row' }} spacing={2} justifyContent="space-between">
+                        <Box sx={{ minWidth: 0 }}>
+                          <Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap">
+                            <Typography variant="h3">{resource.resourceName}</Typography>
+                            <StatusChip status={resource.status} />
+                          </Stack>
+                          <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>{resource.resourceUrl}</Typography>
+                        </Box>
+                        <Stack direction="row" alignItems="center" gap={1} useFlexGap flexWrap="wrap">
+                          <FormControlLabel label="Auto-refresh view" control={<Switch size="small" checked={autoRefresh}
+                            onChange={(_, checked) => setAutoRefresh(checked)} />} sx={{ mr: 0 }} />
+                          <Button size="small" onClick={() => setRefreshVersion((value) => value + 1)}>Refresh now</Button>
+                          <Button size="small" variant="outlined" disabled={busy} onClick={toggleMonitoring}>
+                            {resource.status === 'ACTIVE' ? 'Pause monitoring' : 'Resume monitoring'}
+                          </Button>
+                        </Stack>
+                      </Stack>
+                      <Typography variant="caption" color="text.secondary" display="block" mt={1}>
+                        {selected?.refreshedAt ? 'View updated ' + formatTime(selected.refreshedAt) : 'Waiting for dashboard data'}
+                      </Typography>
+                    </CardContent>
+                  </Card>
+                  {selected?.failed?.length > 0 && <Alert severity="warning">Some dashboard data is unavailable. Refresh to try again.</Alert>}
+
+                  <MetricsPanel key={resourceId} resource={resource} samples={selected?.samples || []}
+                    autoRefresh={autoRefresh} refreshVersion={refreshVersion} loading={!selected}
+                    loadError={selected?.failed?.includes('samples') ? 'Could not load samples for this resource.' : ''} />
+
+                  <Card variant="outlined">
+                    <CardContent sx={{ p: { xs: 2, md: 3 } }}>
+                      <Stack direction="row" spacing={1} alignItems="center" mb={1}>
+                        <Typography variant="h3">Data quality</Typography>
+                        {quality && <StatusChip status={quality.freshnessStatus} />}
+                      </Stack>
+                      <Typography variant="body2" color="text.secondary">
+                        {quality?.lastSuccessfulPollAt
+                          ? 'Last successful check · ' + formatTime(quality.lastSuccessfulPollAt)
+                          : 'Waiting for the first successful check.'}
+                      </Typography>
+                      {quality?.schemaObservedAt && (
+                        <Box component="details" sx={{ mt: 2, '& summary': { cursor: 'pointer', fontWeight: 700 } }}>
+                          <summary>Tracked schema · {Object.keys(quality.schema).length} fields</summary>
+                          <Box component="dl" sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1fr)', gap: 0.75, maxHeight: 240, overflow: 'auto', overflowWrap: 'anywhere' }}>
+                            {Object.entries(quality.schema).map(([path, fieldType]) => (
+                              <Box key={path} sx={{ display: 'contents' }}>
+                                <Typography component="dt" variant="body2">{path}</Typography>
+                                <Typography component="dd" variant="body2" color="text.secondary" sx={{ m: 0 }}>{fieldType}</Typography>
+                              </Box>
+                            ))}
+                          </Box>
+                        </Box>
+                      )}
+                      {quality?.recentSchemaChanges?.slice(0, 3).map((change) => {
+                        const affected = ['added', 'removed', 'changedTypes']
+                          .flatMap((kind) => Object.keys(change.changes?.[kind] || {})).slice(0, 4)
+                        return (
+                          <Typography key={change.id} variant="body2" mt={1.5} sx={{ overflowWrap: 'anywhere' }}>
+                            {change.severity} schema change · {formatTime(change.observedAt)}
+                            {affected.length > 0 && ' · ' + affected.join(', ')}
+                          </Typography>
+                        )
+                      })}
+                    </CardContent>
+                  </Card>
+
+                  <Card variant="outlined">
+                    <CardContent sx={{ p: { xs: 2, md: 3 } }}>
+                      <Typography variant="h3" mb={1}>Generated dashboards</Typography>
+                      {selectedProgress && <Alert severity={selectedProgress.status === 'FAILED' ? 'error' : 'info'} sx={{ mb: 1.5 }}>
+                        {selectedProgress.message || selectedProgress.status}
+                      </Alert>}
+                      {!dashboards.length && <Typography variant="body2" color="text.secondary">
+                        Dashboard generation begins after onboarding.
+                      </Typography>}
+                      {selected?.dashboards && !dashboards.length && <Button disabled={busy} sx={{ mt: 1 }}
+                        onClick={() => runAction(() => ApiClient.post(API_ENDPOINTS.DASHBOARDS + '/generate/' + resourceId), 'Generation request submitted.')}>
+                        Generate dashboard
+                      </Button>}
+                      {dashboards.map((dashboard) => (
+                        <Stack key={dashboard.id} direction={{ xs: 'column', sm: 'row' }} gap={1}
+                          justifyContent="space-between" sx={{ py: 1.5, borderBottom: '1px solid', borderColor: 'divider' }}>
+                          <Box>
+                            <Typography fontWeight={750}>{dashboard.dashboardName}</Typography>
+                            <StatusChip status={dashboard.status} />
+                          </Box>
+                          <Stack direction="row" spacing={1}>
+                            <Button size="small" disabled={busy} onClick={() => runAction(
+                              () => ApiClient.post(API_ENDPOINTS.DASHBOARDS + '/' + dashboard.id + '/refresh'), 'Refresh request submitted.',
+                            )}>Refresh</Button>
+                            <Button size="small" disabled={busy} onClick={() => runAction(
+                              () => ApiClient.post(API_ENDPOINTS.DASHBOARDS + '/' + dashboard.id + '/regenerate'), 'Regeneration request submitted.',
+                            )}>Regenerate</Button>
+                          </Stack>
+                        </Stack>
+                      ))}
+                    </CardContent>
+                  </Card>
+                </Stack>
+              )}
+            </Grid>
           </Grid>
         </Box>
       </Box>
-    </Box>
+    </ThemeProvider>
   )
 }
-
-export default DashboardHub
