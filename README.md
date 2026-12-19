@@ -24,24 +24,24 @@ For HTTPS, set `APP_AUTH_SECURE_COOKIE=true` and supply a stable `JWT_SECRET` ge
 The [implementation notes and improvement plan](docs/GAP_ANALYSIS.md) cover API client changes, deployment settings, and the remaining work.
 
 ## Connecting real data
-AutoOps monitors public HTTP/JSON endpoints and stores endpoint health plus numeric JSON values in PostgreSQL. Create an account, open **Add resource**, select a preset, and connect it. Metrics begin collecting when the resource is created; polling frequency is configurable (minimum 30 seconds by default).
 
-Public API examples:
-- [Open-Meteo](https://open-meteo.com/en/docs): live weather observations/forecast; the Delhi preset is available in onboarding. Review its attribution and usage terms before production use.
-- [GitHub REST API](https://docs.github.com/en/rest): public repository metadata; unauthenticated requests are rate limited.
-- [REST Countries](https://restcountries.com/): country metadata, including population and area.
-- [World Bank Open Data API](https://datahelpdesk.worldbank.org/knowledgebase/articles/889392): country indicators such as population and GDP, including the India population preset in onboarding.
+From the monitoring workspace, choose **Add resource**, select a preset, and choose **Connect resource**. The first sample appears after the configured polling interval. The dashboard opens the new resource, and the **Metric explorer** lets you select a metric, choose up to 120 samples, and inspect values on the chart. For JSON APIs, selecting a numeric field plots its history.
 
-The current connector stores numeric JSON values as `DATA_*` metric rows, with their JSON path, source URL, and unit in metadata. Health metrics are stored separately. Read them with authenticated endpoints:
-`GET /api/metrics/resource/{resourceId}` and `GET /api/metrics/resource/{resourceId}/summary`.
+| Preset | What you can inspect | Default polling |
+| --- | --- | --- |
+| [Delhi weather](https://api.open-meteo.com/v1/forecast?latitude=28.6139&longitude=77.2090&current=temperature_2m,relative_humidity_2m,wind_speed_10m&timezone=Asia%2FKolkata) | Open-Meteo current temperature, humidity, and wind | 5 minutes |
+| [Global earthquakes](https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_day.geojson) | USGS count and recent magnitudes of earthquakes at magnitude 4.5 or above | 5 minutes |
+| [GitHub Docs repository](https://api.github.com/repos/github/docs) | Stars, forks, and open issues | 15 minutes |
+| [India population](https://api.worldbank.org/v2/country/IND/indicator/SP.POP.TOTL?format=json&mrnev=1) | The latest available annual population figure | 1 hour |
+
+The timestamp on the chart is when AutoOpsAI polled the endpoint. An annual population figure will repeat until the source publishes another value. Review provider terms and attribution before commercial or higher-volume use. [Open-Meteo documentation](https://open-meteo.com/en/docs) · [USGS GeoJSON specification](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php) · [GitHub repository API](https://docs.github.com/en/rest/repos/repos#get-a-repository) · [World Bank API](https://datahelpdesk.worldbank.org/knowledgebase/articles/898581-api-basic-call-structures)
+
+The connector stores health metrics and numeric JSON values in PostgreSQL. Numeric fields use `DATA_*` metric types, with the JSON path, source URL, and unit when available in metadata. The dashboard uses the authenticated endpoint `GET /api/metrics/resource/{resourceId}/series?metricType=AVAILABILITY&limit=30` to retrieve the newest samples for one metric.
+
 API resources also expose freshness and schema-change details at `GET /api/metrics/resource/{resourceId}/quality`. The first valid JSON response establishes a schema baseline; later added, removed, or type-changed fields are recorded as data-quality events.
 
 For downloaded CSV or larger historical datasets, add a dedicated import pipeline rather than registering the file URL as a monitor; CSV ingestion is not implemented yet.
 Metrics and schema-change events expire after 30 days by default. Set the window for your deployment before running an upgrade against existing data.
-
-## Architecture
-- [High-Level Design](docs/architecture/AutoOpsAI-HLD.png)
-- [Low-Level Design](docs/architecture/AutoOpsAI-LLD.png)
 
 ## Architecture
 - [High-Level Design](docs/architecture/AutoOpsAI-HLD.png)

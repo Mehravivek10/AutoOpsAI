@@ -4,15 +4,18 @@ import com.autoops.constants.ApiPaths;
 import com.autoops.entity.MetricEntity;
 import com.autoops.entity.ResourceEntity;
 import com.autoops.dto.ResourceQualityDTO;
+import com.autoops.exception.ValidationException;
 import com.autoops.repository.MetricRepository;
 import com.autoops.repository.ResourceRepository;
 import com.autoops.security.AuthUtil;
 import com.autoops.service.DataQualityService;
 import com.autoops.web.ApiResponse;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.LinkedHashMap;
@@ -44,6 +47,20 @@ public class MetricController {
     public ResponseEntity<ApiResponse<List<MetricEntity>>> forResource(@PathVariable UUID resourceId) {
         ResourceEntity resource = getOwnedResource(resourceId);
         return ResponseEntity.ok(ApiResponse.ok("", metricRepository.findTop100ByResourceIdOrderByCreatedAtDesc(resource.getId())));
+    }
+
+    @GetMapping("/resource/{resourceId}/series")
+    public ResponseEntity<ApiResponse<List<MetricEntity>>> series(
+            @PathVariable UUID resourceId,
+            @RequestParam String metricType,
+            @RequestParam(defaultValue = "30") int limit) {
+        ResourceEntity resource = getOwnedResource(resourceId);
+        if (!metricType.matches("[A-Z0-9_]{1,100}") || limit < 1 || limit > 120) {
+            throw new ValidationException("Use a supported metric type and a sample limit from 1 to 120");
+        }
+        var samples = metricRepository.findByResourceIdAndMetricTypeOrderByCreatedAtDescIdDesc(
+                resource.getId(), metricType, PageRequest.of(0, limit));
+        return ResponseEntity.ok(ApiResponse.ok("", samples));
     }
 
     @GetMapping("/resource/{resourceId}/summary")
