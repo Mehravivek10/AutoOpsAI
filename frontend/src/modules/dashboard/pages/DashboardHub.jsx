@@ -16,6 +16,7 @@ import theme from '../../../theme/theme'
 import ROUTES from '../../../routes/RouteConstants'
 import HomeButton from '../../../shared/components/HomeButton'
 import MetricsPanel from '../components/MetricsPanel'
+import FeedChecksPanel from '../components/FeedChecksPanel'
 import useDashboardPolling from '../useDashboardPolling'
 
 const PAGE_SIZE = 20
@@ -183,6 +184,17 @@ export default function DashboardHub() {
     }, action === 'disable' ? 'Monitoring paused.' : 'Monitoring resumed.')
   }
 
+  function applyChecks(updated) {
+    setListing((previous) => previous ? {
+      ...previous, resources: previous.resources.map((row) => row.id === updated.id ? updated : row),
+    } : previous)
+    setSnapshot((previous) => previous?.id === updated.id && previous.quality?.feedChecks ? {
+      ...previous,
+      quality: { ...previous.quality, feedChecks: { ...previous.quality.feedChecks, state: null } },
+    } : previous)
+    setRefreshVersion((current) => current + 1)
+  }
+
   async function logout() {
     setSigningOut(true)
     try {
@@ -299,14 +311,17 @@ export default function DashboardHub() {
                   </Card>
                   {selected?.failed?.length > 0 && <Alert severity="warning">Some dashboard data is unavailable. Refresh to try again.</Alert>}
 
-                  <MetricsPanel key={resourceId} resource={resource} samples={selected?.samples || []}
+                  {resource.resourceType === 'API' &&
+                    <FeedChecksPanel key={'feed-checks-' + resourceId} resource={resource} view={quality?.feedChecks} onSaved={applyChecks} />}
+
+                  <MetricsPanel key={'metrics-' + resourceId} resource={resource} samples={selected?.samples || []}
                     autoRefresh={autoRefresh} refreshVersion={refreshVersion} loading={!selected}
                     loadError={selected?.failed?.includes('samples') ? 'Could not load samples for this resource.' : ''} />
 
                   <Card variant="outlined">
                     <CardContent sx={{ p: { xs: 2, md: 3 } }}>
                       <Stack direction="row" spacing={1} alignItems="center" mb={1}>
-                        <Typography variant="h3">Data quality</Typography>
+                        <Typography variant="h3">Poll activity &amp; schema</Typography>
                         {quality && <StatusChip status={quality.freshnessStatus} />}
                       </Stack>
                       <Typography variant="body2" color="text.secondary">

@@ -7,6 +7,8 @@ import { API_ENDPOINTS } from '../../../services/api/ApiEndpoints'
 import HomeButton from '../../../shared/components/HomeButton'
 import ROUTES from '../../../routes/RouteConstants'
 import { sourcePresets } from '../sourcePresets'
+import FeedCheckFields from '../components/FeedCheckFields'
+import { emptyChecks } from '../feedChecks'
 
 const ResourceOnboarding = () => {
   const navigate = useNavigate()
@@ -18,6 +20,7 @@ const ResourceOnboarding = () => {
   const [saving, setSaving] = useState(false)
   const [limits, setLimits] = useState(null)
   const [selectedPreset, setSelectedPreset] = useState(null)
+  const [feedChecks, setFeedChecks] = useState(emptyChecks)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -36,6 +39,7 @@ const ResourceOnboarding = () => {
     setResourceUrl(preset.url)
     setMonitoringFrequency(Math.max(preset.interval, limits?.minIntervalSeconds ?? 10))
     setSelectedPreset(preset.name)
+    setFeedChecks(preset.feedChecks ?? emptyChecks)
   }
 
   async function submit(event) {
@@ -43,7 +47,10 @@ const ResourceOnboarding = () => {
     setError('')
     setSaving(true)
     try {
-      const { data } = await ApiClient.post(API_ENDPOINTS.RESOURCES, { resourceName, resourceType, resourceUrl, monitoringFrequency })
+      const { data } = await ApiClient.post(API_ENDPOINTS.RESOURCES, {
+        resourceName, resourceType, resourceUrl, monitoringFrequency,
+        feedChecks: resourceType === 'API' ? feedChecks : null,
+      })
       navigate(ROUTES.DASHBOARD_HUB, { state: { resourceId: data.data.id } })
     } catch (err) {
       setError(err.response?.data?.error || 'Unable to onboard the resource')
@@ -104,6 +111,12 @@ const ResourceOnboarding = () => {
                 inputProps={{ min: limits?.minIntervalSeconds ?? 10, step: 1 }}
                 value={monitoringFrequency} onChange={(event) => setMonitoringFrequency(Number(event.target.value))}
                 helperText={limits ? `Minimum ${limits.minIntervalSeconds} seconds` : undefined} required />
+              {resourceType === 'API' && (
+                <Box>
+                  <Typography variant="h6" mb={1}>Feed checks</Typography>
+                  <FeedCheckFields value={feedChecks} onChange={setFeedChecks} />
+                </Box>
+              )}
               {limits && <Typography variant="caption" color="text.secondary">
                 Up to {limits.maxActive} active monitors and {limits.maxResources} saved resources per account.
               </Typography>}

@@ -35,16 +35,18 @@ public class DataQualityService {
     private final DataQualityEventRepository eventRepository;
     private final MetricRepository metricRepository;
     private final ObjectMapper objectMapper;
+    private final FeedCheckService feedChecks;
 
     public DataQualityService(
             ResourceSchemaSnapshotRepository snapshotRepository,
             DataQualityEventRepository eventRepository,
             MetricRepository metricRepository,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper, FeedCheckService feedChecks) {
         this.snapshotRepository = snapshotRepository;
         this.eventRepository = eventRepository;
         this.metricRepository = metricRepository;
         this.objectMapper = objectMapper;
+        this.feedChecks = feedChecks;
     }
 
     @Transactional
@@ -110,7 +112,8 @@ public class DataQualityService {
                 snapshot == null ? null : snapshot.getSignature(),
                 snapshot == null ? null : snapshot.getObservedAt(),
                 snapshot == null ? Map.of() : readSchema(snapshot.getFields()),
-                recentChanges);
+                recentChanges,
+                feedChecks.view(resource));
     }
 
     private Map<String, Object> diff(Map<String, String> before, Map<String, String> after) {

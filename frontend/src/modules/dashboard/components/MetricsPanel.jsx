@@ -17,13 +17,16 @@ const preferredFields = [
   'DATA_METADATA_COUNT', 'DATA_STARGAZERS_COUNT', 'DATA_FORKS_COUNT', 'DATA_OPEN_ISSUES_COUNT', 'DATA_1_0_VALUE',
 ]
 
-function describeMetric(metric) {
-  let metadata
+function readMetadata(metric) {
   try {
-    metadata = JSON.parse(metric.metadata ?? '{}')
+    return JSON.parse(metric.metadata ?? '{}')
   } catch {
-    metadata = null
+    return null
   }
+}
+
+function describeMetric(metric) {
+  const metadata = readMetadata(metric)
   const name = metadata?.jsonPath?.replace(/^\$\./, '')
     || metric.metricType.replace(/^DATA_/, '').toLowerCase().replaceAll('_', ' ')
   return {
@@ -52,6 +55,7 @@ export default function MetricsPanel({ resource, samples, autoRefresh, refreshVe
   const [requestedType, setRequestedType] = useState('AVAILABILITY')
   const [limit, setLimit] = useState(30)
   const [series, setSeries] = useState(null)
+  const [point, setPoint] = useState(null)
   const theme = useTheme()
   const gradient = 'metric-' + useId().replace(/[^a-zA-Z0-9_-]/g, '')
   const metrics = useMemo(() => latestMetrics(samples), [samples])
@@ -90,8 +94,10 @@ export default function MetricsPanel({ resource, samples, autoRefresh, refreshVe
 
   const chartData = (activeSeries?.samples || []).flatMap((sample) => {
     const time = Date.parse(sample.createdAt)
-    return Number.isFinite(time) && Number.isFinite(sample.metricValue) ? [{ time, value: sample.metricValue }] : []
+    return Number.isFinite(time) && Number.isFinite(sample.metricValue)
+      ? [{ time, value: sample.metricValue, metadata: readMetadata(sample) }] : []
   }).sort((a, b) => a.time - b.time)
+  const selectedPoint = point?.type === type && chartData.find((sample) => sample.time === point.time)
   const percent = ['AVAILABILITY', 'ERROR_RATE'].includes(type)
   const latest = chartData.at(-1)
   const fmtTime = (value) => dateLabel.format(value)
@@ -136,7 +142,11 @@ export default function MetricsPanel({ resource, samples, autoRefresh, refreshVe
               </Stack>
               <Box sx={{ height: { xs: 244, sm: 284 }, minWidth: 0 }}>
                 <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={chartData} margin={{ top: 10, right: 18, left: 3, bottom: 0 }} accessibilityLayer>
+                  <AreaChart data={chartData} margin={{ top: 10, right: 18, left: 3, bottom: 0 }} accessibilityLayer
+                    onClick={(event) => {
+                      const sample = event?.activePayload?.[0]?.payload
+                      if (sample) setPoint({ type, time: sample.time })
+                    }}>
                     <defs>
                       <linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1">
                         <stop offset="0%" stopColor={theme.palette.primary.main} stopOpacity={0.34} />
@@ -153,7 +163,12 @@ export default function MetricsPanel({ resource, samples, autoRefresh, refreshVe
                       tick={{ fill: theme.palette.text.secondary, fontSize: 11 }} tickLine={false} width={62}
                     />
                     <Tooltip
-                      labelFormatter={fmtTime}
+                      labelFormatter={(timestamp, payload) => {
+                        const evidence = payload?.[0]?.payload?.metadata
+                        return fmtTime(timestamp) + (typeof evidence?.feedCheckPassed === 'boolean'
+                          ? (evidence.feedCheckPassed ? ' · Checks passed' : ' · ' + evidence.feedCheckIssue)
+                          : '')
+                      }}
                       formatter={(value) => [displayValue(value, mode.unit), mode.label]}
                       contentStyle={{
                         borderRadius: 12, backgroundColor: theme.palette.background.paper, borderColor: theme.palette.divider,
@@ -167,6 +182,14 @@ export default function MetricsPanel({ resource, samples, autoRefresh, refreshVe
                   </AreaChart>
                 </ResponsiveContainer>
               </Box>
+              {selectedPoint?.metadata && (
+                <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
+                  {fmtTime(selectedPoint.time)}
+                  {' · '}{selectedPoint.metadata.statusCode ? `HTTP ${selectedPoint.metadata.statusCode}` : 'No HTTP response'}
+                  {typeof selectedPoint.metadata.feedCheckPassed === 'boolean' &&
+                    (selectedPoint.metadata.feedCheckPassed ? ' · Feed checks passed' : ' · ' + selectedPoint.metadata.feedCheckIssue)}
+                </Typography>
+              )}
             </>
           )}
           {(!loading && (!mode || (activeSeries && !chartData.length))) && (

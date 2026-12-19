@@ -41,7 +41,8 @@ public class MetricCollector {
                     try {
                         metric.setDashboardId(dashboardId);
                         persistenceService.persistMetric(metric);
-                        if ("SCHEMA_SNAPSHOT".equals(metric.getMetricType())) return;
+                        if ("SCHEMA_SNAPSHOT".equals(metric.getMetricType())
+                                || "FEED_CHECK_RESULT".equals(metric.getMetricType())) return;
                         // publish metric update to user
                         eventPublisher.publishMetricUpdate(username, metric.getResourceId(), null, metric.getMetricType(), metric.getValue());
                     } catch (Exception ex) {

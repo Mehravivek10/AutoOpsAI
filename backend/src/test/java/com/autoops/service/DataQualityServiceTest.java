@@ -35,8 +35,11 @@ class DataQualityServiceTest {
     @Mock
     private MetricRepository metricRepository;
 
+    @Mock
+    private FeedCheckService feedChecks;
+
     private DataQualityService service() {
-        return new DataQualityService(snapshotRepository, eventRepository, metricRepository, new ObjectMapper());
+        return new DataQualityService(snapshotRepository, eventRepository, metricRepository, new ObjectMapper(), feedChecks);
     }
 
     @Test

@@ -14,7 +14,8 @@ public record ResourceQualityDTO(
         String schemaSignature,
         Instant schemaObservedAt,
         Map<String, String> schema,
-        List<SchemaDriftEvent> recentSchemaChanges) {
+        List<SchemaDriftEvent> recentSchemaChanges,
+        FeedCheckResult.View feedChecks) {
 
     public record SchemaDriftEvent(
             UUID id,
