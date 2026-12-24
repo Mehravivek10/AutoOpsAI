@@ -5,6 +5,7 @@ import com.autoops.constants.ResourceType;
 import com.autoops.entity.ResourceEntity;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
@@ -19,6 +20,7 @@ public interface ResourceRepository extends JpaRepository<ResourceEntity, UUID> 
 	Page<ResourceEntity> findByUserIdAndStatus(Long userId, ResourceStatus status, Pageable pageable);
 	List<ResourceEntity> findByUserId(Long userId);
     List<ResourceEntity> findByStatusOrderByCreatedAtAscIdAsc(ResourceStatus status);
+    List<ResourceEntity> findByUserIdAndStatus(Long userId, ResourceStatus status, Sort sort);
     long countByUserId(Long userId);
     long countByUserIdAndStatus(Long userId, ResourceStatus status);
 }

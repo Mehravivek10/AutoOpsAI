@@ -45,11 +45,17 @@ API resources expose poll activity, schema changes, and feed checks at `GET /api
 For downloaded CSV or larger historical datasets, add a dedicated import pipeline rather than registering the file URL as a monitor; CSV ingestion is not implemented yet.
 Metrics, schema changes, and feed incident history expire after 30 days by default. Set the window for your deployment before running an upgrade against existing data.
 
+## Integrations and billing
+
+Open **Integrations** to connect a built-in provider or set up a public website or JSON API monitor. See the [Stripe setup guide](docs/BILLING.md) to enable hosted Checkout and the customer portal for Pro and Enterprise.
+
 ## Architecture
 
 - [Project and data flow guide](docs/PROJECT_GUIDE.md)
-- [High-level design](docs/architecture/AutoOpsAI-HLD-live-data.png)
-- [Low-level design](docs/architecture/AutoOpsAI-LLD-live-data.png)
+- [Project high-level design](docs/HLD.md) · [PNG](docs/architecture/AutoOpsAI-HLD-current.png)
+- [Project low-level design](docs/LLD.md) · [PNG](docs/architecture/AutoOpsAI-LLD-current.png)
+- [Stripe payment architecture](docs/PAYMENT_ARCHITECTURE.md) · [HLD PNG](docs/architecture/AutoOpsAI-Stripe-HLD.png) · [LLD PNG](docs/architecture/AutoOpsAI-Stripe-LLD.png)
+- [Interview prep and demo script](docs/INTERVIEW_PREP.md)
 
 ## Frontend
 ```bash

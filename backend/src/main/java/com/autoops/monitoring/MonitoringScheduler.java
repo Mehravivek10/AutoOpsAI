@@ -46,7 +46,7 @@ public class MonitoringScheduler {
         if (collectors.containsKey(rid)) return;
 
         long active = collectors.values().stream().filter(collector -> collector.ownerId().equals(resource.getUserId())).count();
-        if (active >= limits.maxActive()) {
+        if (active >= limits.forUser(resource.getUserId()).maxActive()) {
             log.warn("Monitoring quota reached for account {}, skipping resource {}", resource.getUserId(), rid);
             return;
         }

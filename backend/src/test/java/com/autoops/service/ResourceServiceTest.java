@@ -31,7 +31,7 @@ class ResourceServiceTest {
         events = mock(ApplicationEventPublisher.class);
         var users = mock(UserRepository.class);
         when(users.lockById(1L)).thenReturn(java.util.Optional.of(new User()));
-        resourceService = new ResourceService(repo, validationService, events, users, new MonitoringLimits(20, 10, 30));
+        resourceService = new ResourceService(repo, validationService, events, users, new MonitoringLimits(20, 10, 30, org.mockito.Mockito.mock(com.autoops.repository.BillingAccountRepository.class)));
     }
 
     @Test

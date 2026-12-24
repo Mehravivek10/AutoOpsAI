@@ -49,9 +49,10 @@ public class ResourceService {
         limits.validateInterval(req.getMonitoringFrequency());
         validationService.validateCreate(req.getResourceType(), req.getResourceUrl());
         lockAccount(userId);
-        if (repository.countByUserId(userId) >= limits.maxResources()) {
+        int maxResources = limits.forUser(userId).maxResources();
+        if (repository.countByUserId(userId) >= maxResources) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "This account can register up to " + limits.maxResources() + " resources");
+                    "This account can register up to " + maxResources + " resources");
         }
         requireActiveSlot(userId);
         ResourceEntity entity = ResourceMapper.fromCreateRequest(req, userId, principal);
@@ -107,8 +108,8 @@ public class ResourceService {
         return ResourceMapper.toResponse(entity);
     }
 
-    public MonitoringLimits.View getLimits() {
-        return limits.view();
+    public MonitoringLimits.View getLimits(Long userId) {
+        return limits.forUser(userId);
     }
 
     public Page<ResourceEntity> getByUser(Long userId, Pageable pageable) {
@@ -151,9 +152,10 @@ public class ResourceService {
     }
 
     private void requireActiveSlot(Long userId) {
-        if (repository.countByUserIdAndStatus(userId, ResourceStatus.ACTIVE) >= limits.maxActive()) {
+        int maxActive = limits.forUser(userId).maxActive();
+        if (repository.countByUserIdAndStatus(userId, ResourceStatus.ACTIVE) >= maxActive) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "This account can monitor up to " + limits.maxActive() + " active resources");
+                    "This account can monitor up to " + maxActive + " active resources");
         }
     }
 }

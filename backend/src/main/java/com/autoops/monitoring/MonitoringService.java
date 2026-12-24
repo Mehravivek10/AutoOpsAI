@@ -47,7 +47,7 @@ public class MonitoringService {
     @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
     public synchronized void reconcile(DashboardEvents.MonitoringChanged event) {
         var desired = resources.findByUserIdAndStatus(event.userId(), ResourceStatus.ACTIVE,
-                PageRequest.of(0, limits.maxActive(), OLDEST_FIRST)).getContent();
+                PageRequest.of(0, limits.forUser(event.userId()).maxActive(), OLDEST_FIRST)).getContent();
         scheduler.reconcile(event.userId(), event.restartResourceId(), desired);
     }
 

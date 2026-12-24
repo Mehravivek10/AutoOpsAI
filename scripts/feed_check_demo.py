@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 FIXTURE = "http://fixture.autoops.test/weather"
-LIVE_HOSTS = {host + ":443": host for host in ("api.open-meteo.com", "earthquake.usgs.gov", "api.github.com")}
+LIVE_HOSTS = {host + ":443": host for host in ("api.open-meteo.com", "earthquake.usgs.gov", "api.github.com", "api.worldbank.org")}
 
 
 class DemoProxy(BaseHTTPRequestHandler):

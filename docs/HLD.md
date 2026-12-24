@@ -1,84 +1,25 @@
-# AutoOpsAI — High-Level Design (HLD)
+# AutoOpsAI high-level design
 
-## 1. Purpose
-AutoOpsAI registers websites/APIs, performs periodic monitoring, generates dashboards/widgets, persists metrics and streams dashboard-generation progress.
+[Download the current project HLD PNG](architecture/AutoOpsAI-HLD-current.png) · [Project guide](PROJECT_GUIDE.md)
 
-## 2. System Context
-```mermaid
-flowchart LR
-  User --> SPA[React/Vite SPA]
-  SPA -->|JSON REST| API[Spring Boot API]
-  SPA -->|STOMP/SockJS| WS[WebSocket broker]
-  API --> DB[(PostgreSQL)]
-  API --> Generator[Async dashboard generator]
-  Generator --> Collector[Metric collectors]
-  Collector --> Targets[External websites/APIs]
-  Collector --> DB
-```
+AutoOpsAI monitors public websites and APIs. It combines endpoint availability and response time with API source freshness, field validation, and an incident timeline.
 
-## 3. Logical Architecture
-- **Presentation:** React, Material UI, Zustand, Axios, React Router
-- **API:** Spring MVC REST, Spring Security, JWT, Bean Validation
-- **Application:** auth, resource lifecycle, dashboard strategies, async generation
-- **Monitoring:** RxJava probes, scheduled collectors, metric persistence
-- **Real-time:** Spring WebSocket/STOMP/SockJS
-- **Persistence:** PostgreSQL, Spring Data JPA, Flyway
+## System boundaries
 
-## 4. Core Workflows
-### Registration/Login
-The client submits credentials. AuthService issues an access JWT for browser memory and a rotating refresh token in an HttpOnly cookie. The server checks the account session on protected requests.
+| Layer | Responsibility |
+| --- | --- |
+| React frontend | Landing page, sign-in, integration setup, workspace overview, live catalog, and subscription controls. |
+| HTTPS ingress | The host reverse proxy terminates TLS. Nginx serves the React build and proxies API and WebSocket traffic. |
+| Spring Boot | Handles authentication, resource ownership, scheduled monitoring, time-range history, and billing orchestration. |
+| PostgreSQL | Stores users, refresh-session records, workspace monitors, metrics, incidents, public catalog samples, and billing account state. |
+| Outbound egress | The public Compose topology exposes probes through Squid. Probe destination checks and time and size limits constrain user-supplied URLs. |
+| External integrations | Built-in providers include Open-Meteo, USGS, GitHub, and World Bank. Eligible public websites and JSON APIs can also be monitored. |
+| Stripe | Supplies recurring prices, hosted Checkout, and the customer portal. It sends signed subscription events back to the app. |
 
-### Resource Onboarding
-Client creates resource → ownership/auth is validated → resource is persisted → dashboard generation is queued asynchronously after commit → progress is published over WebSocket.
+## Main flows
 
-### Monitoring
-Resource type selects WebsiteMonitor or ApiMonitor → periodic probe executes → latency/status/availability metrics are emitted → metric persistence stores data.
+1. **Set up and monitor.** The user chooses an integration or enters a public URL. The backend verifies ownership and quota, validates the target and checks, and starts collection after the resource transaction commits.
+2. **Explore telemetry.** The workspace presents account-owned endpoints and checks. The shared live catalog is collected independently and available to signed-in users.
+3. **Subscribe.** AutoOpsAI creates a hosted Stripe session for the signed-in account. Signed Stripe events trigger reconciliation against current subscription state before monitor quotas change. [Payment architecture](PAYMENT_ARCHITECTURE.md)
 
-## 5. Data Model
-```mermaid
-erDiagram
-  USERS ||--o{ REFRESH_TOKENS : owns
-  USERS ||--o{ RESOURCES : owns
-  RESOURCES ||--o{ DASHBOARDS : generates
-  DASHBOARDS ||--o{ WIDGETS : contains
-  RESOURCES ||--o{ METRICS : produces
-  DASHBOARDS o|--o{ METRICS : associates
-
-  USERS {bigint id PK varchar username UK varchar password}
-  REFRESH_TOKENS {bigint id PK varchar token UK bigint user_id FK timestamp expiry}
-  RESOURCES {uuid id PK bigint user_id FK varchar resource_name varchar resource_type text resource_url varchar status}
-  DASHBOARDS {uuid id PK uuid resource_id FK bigint user_id FK varchar dashboard_name varchar status}
-  WIDGETS {uuid id PK uuid dashboard_id FK varchar widget_name varchar widget_type text configuration}
-  METRICS {uuid id PK uuid resource_id FK uuid dashboard_id FK varchar metric_type double value jsonb metadata}
-```
-
-## 6. API Areas
-- `/api/auth/**`: register, login, refresh, logout
-- `/api/resources`: CRUD, enable/disable and ownership-scoped listing
-- `/api/dashboards/**`: generation, detail, widgets, refresh and regenerate
-- `/actuator/health/**`: liveness/readiness
-- `/ws`: SockJS/STOMP endpoint
-
-## 7. Security
-- JWT authentication backed by a revocable account session
-- BCrypt password hashing
-- Refresh token hashes stored in PostgreSQL
-- Authenticated resource/dashboard operations
-- WebSocket and CORS origin restrictions remain to be hardened
-
-## 8. Deployment
-Browser → Nginx/Vite build → Spring Boot API → PostgreSQL. Docker assets exist for local/container deployment.
-
-## 9. Reliability and Scaling
-- Durable dashboard/monitoring jobs are needed for production
-- In-memory collectors must be persisted/restored
-- Multiple API instances require distributed scheduling and WebSocket broadcasting
-- Target probes require retry/backoff, timeout and SSRF controls
-
-## 10. Risks
-- Monitoring currently needs real HTTP implementation
-- Dashboard refresh/regenerate remain placeholders
-- Frontend dashboard detail and WebSocket subscription remain incomplete
-- Refresh-token rotation and distributed session security need strengthening
-- Test coverage is incomplete
-
+The project uses a modular Spring Boot application with a single scheduler instance and PostgreSQL. Production deployment is separately configured. Stripe Checkout requires account-specific credentials, prices, and webhook setup. [Public deployment guide](PUBLIC_DEPLOYMENT.md) · [Stripe setup guide](BILLING.md)

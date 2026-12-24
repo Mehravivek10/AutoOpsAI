@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Alert, Box, Button, Card, CardActionArea, CardContent, Chip, Container, Grid, MenuItem, Stack, TextField, Typography } from '@mui/material'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import ApiClient from '../../../services/api/ApiClient'
 import { API_ENDPOINTS } from '../../../services/api/ApiEndpoints'
 
@@ -13,15 +13,21 @@ import { emptyChecks } from '../feedChecks'
 
 const ResourceOnboarding = ({ onThemeToggle }) => {
   const navigate = useNavigate()
-  const [resourceName, setResourceName] = useState('')
-  const [resourceType, setResourceType] = useState('API')
-  const [resourceUrl, setResourceUrl] = useState('')
-  const [monitoringFrequency, setMonitoringFrequency] = useState(60)
+  const [params] = useSearchParams()
+  const integration = params.get('integration')
+  const preset = sourcePresets.find((source) => source.id === integration)
+  const [resourceName, setResourceName] = useState(preset?.name ?? '')
+  const [resourceType, setResourceType] = useState(integration === 'website' ? 'WEBSITE' : 'API')
+  const [resourceUrl, setResourceUrl] = useState(preset?.url ?? '')
+  const [monitoringFrequency, setMonitoringFrequency] = useState(preset?.interval ?? 60)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const [limits, setLimits] = useState(null)
-  const [selectedPreset, setSelectedPreset] = useState(null)
-  const [feedChecks, setFeedChecks] = useState(emptyChecks)
+  const [selectedPreset, setSelectedPreset] = useState(preset?.id ?? null)
+  const [feedChecks, setFeedChecks] = useState(preset?.feedChecks ?? emptyChecks)
+  const [githubRepo, setGithubRepo] = useState('github/docs')
+  const [latitude, setLatitude] = useState('28.6139')
+  const [longitude, setLongitude] = useState('77.2090')
 
   useEffect(() => {
     const controller = new AbortController()
@@ -39,7 +45,7 @@ const ResourceOnboarding = ({ onThemeToggle }) => {
     setResourceType('API')
     setResourceUrl(preset.url)
     setMonitoringFrequency(Math.max(preset.interval, limits?.minIntervalSeconds ?? 10))
-    setSelectedPreset(preset.name)
+    setSelectedPreset(preset.id)
     setFeedChecks(preset.feedChecks ?? emptyChecks)
   }
 
@@ -48,8 +54,35 @@ const ResourceOnboarding = ({ onThemeToggle }) => {
     setError('')
     setSaving(true)
     try {
+      let url = resourceUrl
+      let name = resourceName
+      if (selectedPreset === 'github') {
+        const repository = githubRepo.trim()
+        if (!/^[a-z0-9-]+\/[a-z0-9_.-]+$/i.test(repository) || repository.split('/')[1].match(/^\.{1,2}$/)) {
+          setError('Enter a public GitHub repository as owner/repository.')
+          return
+        }
+        url = 'https://api.github.com/repos/' + repository
+        if (resourceName === 'GitHub Docs repository' && repository !== 'github/docs') name = repository
+      }
+      if (selectedPreset === 'open-meteo') {
+        const lat = Number(latitude)
+        const lon = Number(longitude)
+        if (!latitude.trim() || !longitude.trim() || !Number.isFinite(lat) || !Number.isFinite(lon)
+          || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+          setError('Enter a latitude from −90 to 90 and a longitude from −180 to 180.')
+          return
+        }
+        const weather = new URL(resourceUrl)
+        weather.searchParams.set('latitude', String(lat))
+        weather.searchParams.set('longitude', String(lon))
+        url = weather.toString()
+        if (resourceName === 'Delhi weather' && (lat !== 28.6139 || lon !== 77.2090)) {
+          name = `Open-Meteo ${lat}, ${lon}`
+        }
+      }
       const { data } = await ApiClient.post(API_ENDPOINTS.RESOURCES, {
-        resourceName, resourceType, resourceUrl, monitoringFrequency,
+        resourceName: name, resourceType, resourceUrl: url, monitoringFrequency,
         feedChecks: resourceType === 'API' ? feedChecks : null,
       })
       navigate(ROUTES.MONITORS, { state: { resourceId: data.data.id } })
@@ -67,6 +100,7 @@ const ResourceOnboarding = ({ onThemeToggle }) => {
           <Stack direction="row" spacing={1}>
             <HomeButton />
             <Button component={Link} to={ROUTES.DASHBOARD_HUB}>Dashboard</Button>
+            <Button component={Link} to={ROUTES.INTEGRATIONS}>Integrations</Button>
           </Stack>
           <ThemeModeButton onClick={onThemeToggle} />
         </Stack>
@@ -83,14 +117,14 @@ const ResourceOnboarding = ({ onThemeToggle }) => {
             {sourcePresets.map((preset) => (
               <Grid item xs={12} sm={6} md={3} key={preset.name}>
                 <Card variant="outlined" sx={{
-                  height: '100%', borderColor: selectedPreset === preset.name ? 'primary.main' : 'divider',
+                  height: '100%', borderColor: selectedPreset === preset.id ? 'primary.main' : 'divider',
                   transition: 'border-color 160ms ease',
                   '&:hover, &:focus-within': { borderColor: 'primary.main' },
                 }}>
                   <CardActionArea
-                    aria-pressed={selectedPreset === preset.name}
+                    aria-pressed={selectedPreset === preset.id}
                     onClick={() => selectPreset(preset)}
-                    sx={{ height: '100%', alignItems: 'start', bgcolor: selectedPreset === preset.name ? 'action.selected' : 'transparent' }}
+                    sx={{ height: '100%', alignItems: 'start', bgcolor: selectedPreset === preset.id ? 'action.selected' : 'transparent' }}
                   >
                     <CardContent sx={{ p: 2.5 }}>
                       <Typography variant="caption" color="primary.main" fontWeight={800}>{preset.source}</Typography>
@@ -114,7 +148,17 @@ const ResourceOnboarding = ({ onThemeToggle }) => {
                 <MenuItem value="API">API</MenuItem>
                 <MenuItem value="WEBSITE">Website</MenuItem>
               </TextField>
-              <TextField label="Public URL" value={resourceUrl} onChange={(event) => { setResourceUrl(event.target.value); setSelectedPreset(null) }} required helperText="Use a public http:// or https:// endpoint. Private and local network addresses are blocked." />
+              {selectedPreset === 'github' && <TextField label="GitHub repository" required value={githubRepo}
+                onChange={(event) => setGithubRepo(event.target.value)} helperText="Enter owner/repository for a public repository." />}
+              {selectedPreset === 'open-meteo' && (
+                <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5}>
+                  <TextField label="Latitude" type="number" value={latitude} onChange={(event) => setLatitude(event.target.value)}
+                    inputProps={{ step: 'any', min: -90, max: 90 }} required fullWidth />
+                  <TextField label="Longitude" type="number" value={longitude} onChange={(event) => setLongitude(event.target.value)}
+                    inputProps={{ step: 'any', min: -180, max: 180 }} required fullWidth />
+                </Stack>
+              )}
+              {selectedPreset !== 'github' && selectedPreset !== 'open-meteo' && <TextField label="Public URL" value={resourceUrl} onChange={(event) => { setResourceUrl(event.target.value); setSelectedPreset(null) }} required helperText="Use a public http:// or https:// endpoint. Private and local network addresses are blocked." />}
               <TextField label="Monitoring interval (seconds)" type="number"
                 inputProps={{ min: limits?.minIntervalSeconds ?? 10, step: 1 }}
                 value={monitoringFrequency} onChange={(event) => setMonitoringFrequency(Number(event.target.value))}

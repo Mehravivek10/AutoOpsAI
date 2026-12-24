@@ -3,7 +3,7 @@ import {
   Activity, ArrowRight, Bell, ChevronDown, CircleAlert, Clock3, Database, FileText, LayoutDashboard,
   LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, Sun, X,
 } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useTheme } from '@mui/material/styles'
 import useDashboardPolling from '../dashboard/useDashboardPolling'
 import { useAuthStore } from '../../store/authStore'
@@ -181,7 +181,12 @@ export default function MonitoringDashboard({ demo = false, onThemeToggle }) {
   const mode = useTheme().palette.mode
   const light = mode === 'light'
   const session = useAuthStore((state) => state.session)
-  const [section, setSection] = useState('Overview')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const requestedView = searchParams.get('view')
+  const section = navigation.some(([name]) => name === requestedView) ? requestedView : 'Overview'
+  const setSection = useCallback((view) => {
+    setSearchParams(view === 'Overview' ? {} : { view }, { replace: true })
+  }, [setSearchParams])
   const [range, setRange] = useState('24h')
   const [enabled, setEnabled] = useState(true)
   const [environment, setEnvironment] = useState('Production')
@@ -216,7 +221,7 @@ export default function MonitoringDashboard({ demo = false, onThemeToggle }) {
     }
     window.addEventListener('keydown', search)
     return () => window.removeEventListener('keydown', search)
-  }, [])
+  }, [setSection])
 
   const load = useCallback(async (signal) => {
     if (demo) {
@@ -310,6 +315,8 @@ export default function MonitoringDashboard({ demo = false, onThemeToggle }) {
           {section === 'Settings' && <section className={`${panelClass} grid gap-3 p-4`}>
             <h2 className="text-sm font-semibold">Appearance</h2>
             <button type="button" className="ops-button justify-self-start" onClick={onThemeToggle}>{light ? 'Use dark mode' : 'Use light mode'}</button>
+            {!demo && <Link to={ROUTES.BILLING} className="ops-button justify-self-start">Plans and billing</Link>}
+            {!demo && <Link to={ROUTES.INTEGRATIONS} className="ops-button justify-self-start">Integrations</Link>}
             {!demo && <button type="button" className="ops-button justify-self-start" onClick={logout}><LogOut size={14} />Sign out</button>}
           </section>}
         </main>
