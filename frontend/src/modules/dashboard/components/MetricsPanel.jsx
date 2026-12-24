@@ -1,11 +1,12 @@
 import { useCallback, useId, useMemo, useState } from 'react'
 import {
-  Alert, Box, ButtonBase, Card, CardContent, Chip, MenuItem, Skeleton, Stack, TextField, Typography,
+  Alert, Box, Button, ButtonBase, Card, CardContent, Chip, MenuItem, Skeleton, Stack, TextField, Typography,
 } from '@mui/material'
 import { useTheme } from '@mui/material/styles'
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Area, AreaChart, CartesianGrid, ReferenceDot, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import ApiClient from '../../../services/api/ApiClient'
 import { API_ENDPOINTS } from '../../../services/api/ApiEndpoints'
+import TimeRangeHistory from './TimeRangeHistory'
 import useDashboardPolling from '../useDashboardPolling'
 
 const unitByType = { AVAILABILITY: '%', ERROR_RATE: '%', LATENCY: 'ms', RESPONSE_TIME: 'ms' }
@@ -95,9 +96,11 @@ export default function MetricsPanel({ resource, samples, autoRefresh, refreshVe
   const chartData = (activeSeries?.samples || []).flatMap((sample) => {
     const time = Date.parse(sample.createdAt)
     return Number.isFinite(time) && Number.isFinite(sample.metricValue)
-      ? [{ time, value: sample.metricValue, metadata: readMetadata(sample) }] : []
+      ? [{ id: sample.id, time, value: sample.metricValue, metadata: readMetadata(sample) }] : []
   }).sort((a, b) => a.time - b.time)
-  const selectedPoint = point?.type === type && chartData.find((sample) => sample.time === point.time)
+  const matchedIndex = point?.type === type ? chartData.findIndex((sample) => sample.id === point.id) : -1
+  const selectedIndex = matchedIndex >= 0 ? matchedIndex : chartData.length - 1
+  const selectedPoint = chartData[selectedIndex]
   const percent = ['AVAILABILITY', 'ERROR_RATE'].includes(type)
   const latest = chartData.at(-1)
   const fmtTime = (value) => dateLabel.format(value)
@@ -145,7 +148,7 @@ export default function MetricsPanel({ resource, samples, autoRefresh, refreshVe
                   <AreaChart data={chartData} margin={{ top: 10, right: 18, left: 3, bottom: 0 }} accessibilityLayer
                     onClick={(event) => {
                       const sample = event?.activePayload?.[0]?.payload
-                      if (sample) setPoint({ type, time: sample.time })
+                      if (sample) setPoint({ type, id: sample.id })
                     }}>
                     <defs>
                       <linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1">
@@ -177,19 +180,36 @@ export default function MetricsPanel({ resource, samples, autoRefresh, refreshVe
                     />
                     <Area
                       type="linear" dataKey="value" stroke={theme.palette.primary.main} strokeWidth={2.5}
-                      fill={'url(#' + gradient + ')'} isAnimationActive={false} dot={chartData.length === 1}
+                      fill={'url(#' + gradient + ')'} isAnimationActive={false} dot={false}
                     />
+                    <ReferenceDot x={selectedPoint.time} y={selectedPoint.value} r={5}
+                      fill={theme.palette.primary.main} stroke={theme.palette.background.paper} strokeWidth={2} />
                   </AreaChart>
                 </ResponsiveContainer>
               </Box>
-              {selectedPoint?.metadata && (
-                <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
-                  {fmtTime(selectedPoint.time)}
-                  {' · '}{selectedPoint.metadata.statusCode ? `HTTP ${selectedPoint.metadata.statusCode}` : 'No HTTP response'}
-                  {typeof selectedPoint.metadata.feedCheckPassed === 'boolean' &&
-                    (selectedPoint.metadata.feedCheckPassed ? ' · Feed checks passed' : ' · ' + selectedPoint.metadata.feedCheckIssue)}
-                </Typography>
-              )}
+              <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5} alignItems={{ sm: 'center' }}
+                justifyContent="space-between" sx={{ borderTop: '1px solid', borderColor: 'divider', mt: 1.5, pt: 1.5 }}>
+                <Box aria-live={point?.type === type ? 'polite' : 'off'} sx={{ overflowWrap: 'anywhere' }}>
+                  <Typography variant="body2" fontWeight={700}>
+                    {displayValue(selectedPoint.value, mode.unit)} · {fmtTime(selectedPoint.time)}
+                  </Typography>
+                  {selectedPoint.metadata?.statusCode != null && (
+                    <Typography variant="caption" color="text.secondary">
+                      {selectedPoint.metadata.statusCode ? `HTTP ${selectedPoint.metadata.statusCode}` : 'No HTTP response'}
+                      {typeof selectedPoint.metadata.feedCheckPassed === 'boolean' &&
+                        (selectedPoint.metadata.feedCheckPassed ? ' · Feed checks passed' : ' · ' + selectedPoint.metadata.feedCheckIssue)}
+                    </Typography>
+                  )}
+                </Box>
+                {chartData.length > 1 && (
+                  <Stack direction="row" spacing={0.5}>
+                    <Button size="small" aria-label="Previous sample" disabled={selectedIndex === 0}
+                      onClick={() => setPoint({ type, id: chartData[selectedIndex - 1].id })}>Previous</Button>
+                    <Button size="small" aria-label="Next sample" disabled={selectedIndex === chartData.length - 1}
+                      onClick={() => setPoint({ type, id: chartData[selectedIndex + 1].id })}>Next</Button>
+                  </Stack>
+                )}
+              </Stack>
             </>
           )}
           {(!loading && (!mode || (activeSeries && !chartData.length))) && (
@@ -204,6 +224,8 @@ export default function MetricsPanel({ resource, samples, autoRefresh, refreshVe
           )}
         </CardContent>
       </Card>
+      {mode && <TimeRangeHistory url={API_ENDPOINTS.RESOURCE_HISTORY(resource.id)}
+        params={{ metricType: type }} unit={mode.unit} autoRefresh={autoRefresh} refreshVersion={refreshVersion} />}
       {resource.resourceType === 'API' && (
         <Card variant="outlined">
           <CardContent sx={{ p: { xs: 2, md: 3 } }}>

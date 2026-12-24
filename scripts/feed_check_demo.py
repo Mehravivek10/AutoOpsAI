@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Loopback-only demo egress for one controlled weather feed and Open-Meteo."""
+"""Loopback-only demo egress for one controlled weather feed and the built-in providers."""
 
 import argparse
 import json
@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 FIXTURE = "http://fixture.autoops.test/weather"
-LIVE_HOST = "api.open-meteo.com"
+LIVE_HOSTS = {host + ":443": host for host in ("api.open-meteo.com", "earthquake.usgs.gov", "api.github.com")}
 
 
 class DemoProxy(BaseHTTPRequestHandler):
@@ -53,11 +53,12 @@ class DemoProxy(BaseHTTPRequestHandler):
             self.wfile.write(body)
 
     def do_CONNECT(self):
-        if self.path != f"{LIVE_HOST}:443":
+        host = LIVE_HOSTS.get(self.path)
+        if host is None:
             self.send_error(403)
             return
         try:
-            upstream = socket.create_connection((LIVE_HOST, 443), timeout=5)
+            upstream = socket.create_connection((host, 443), timeout=5)
         except OSError:
             self.send_error(502)
             return

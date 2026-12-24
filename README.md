@@ -25,6 +25,8 @@ The [implementation notes and improvement plan](docs/GAP_ANALYSIS.md) cover API 
 
 ## Connecting real data
 
+Open **Live data** for the shared public catalog. Use **Time-range history** to select a preset or a custom window on catalog and workspace charts. See the [project guide](docs/PROJECT_GUIDE.md) for how the built-in feeds and stored history work.
+
 From the monitoring workspace, choose **Add resource**, select a preset, and choose **Connect resource**. The first sample appears after the configured polling interval. The dashboard opens the new resource, and the **Metric explorer** lets you select a metric, choose up to 120 samples, and inspect values on the chart. For JSON APIs, selecting a numeric field plots its history.
 
 | Preset | What you can inspect | Default polling |
@@ -44,8 +46,10 @@ For downloaded CSV or larger historical datasets, add a dedicated import pipelin
 Metrics, schema changes, and feed incident history expire after 30 days by default. Set the window for your deployment before running an upgrade against existing data.
 
 ## Architecture
-- [High-Level Design](docs/architecture/AutoOpsAI-HLD.png)
-- [Low-Level Design](docs/architecture/AutoOpsAI-LLD.png)
+
+- [Project and data flow guide](docs/PROJECT_GUIDE.md)
+- [High-level design](docs/architecture/AutoOpsAI-HLD-live-data.png)
+- [Low-level design](docs/architecture/AutoOpsAI-LLD-live-data.png)
 
 ## Frontend
 ```bash

@@ -40,8 +40,10 @@ public class RetentionJob {
             OffsetDateTime cutoff = now.minus(metricRetention);
             int metrics = prune("metrics", "id", "created_at", cutoff);
             int events = prune("data_quality_events", "id", "observed_at", cutoff);
-            if (metrics + events > 0) {
-                log.info("Retention removed {} metrics and {} data quality events older than {}", metrics, events, cutoff);
+            int catalog = prune("catalog_samples", "id", "sampled_at", cutoff);
+            if (metrics + events + catalog > 0) {
+                log.info("Retention removed {} metrics, {} data quality events, and {} catalog samples older than {}",
+                        metrics, events, catalog, cutoff);
             }
         }
     }

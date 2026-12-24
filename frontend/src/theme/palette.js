@@ -1,26 +1,24 @@
-// Centralized palette values for Material UI theme
-const palette = {
-  primary: {
-    main: '#5b5bd6',
-    dark: '#4848b8',
-    light: '#eeeeff',
-    contrastText: '#ffffff',
-  },
-  secondary: {
-    main: '#7c3aed',
-  },
-  divider: '#e8eaf0',
-  background: {
-    default: '#f7f8fc',
-    paper: '#ffffff',
-  },
-  text: {
-    primary: '#171927',
-    secondary: '#697086',
-  },
-  success: { main: '#22a06b' },
-  warning: { main: '#d97706' },
-  error: { main: '#dc4c64' },
+export const blackPalette = {
+  mode: 'dark',
+  primary: { main: '#ffffff', light: '#ffffff', dark: '#d4d4d8', contrastText: '#09090b' },
+  divider: '#27272a',
+  background: { default: '#09090b', paper: '#121215' },
+  text: { primary: '#fafafa', secondary: '#a1a1aa' },
+  action: { hover: 'rgba(255, 255, 255, 0.06)', selected: 'rgba(255, 255, 255, 0.09)' },
+  success: { main: '#22c55e', contrastText: '#09090b' },
+  warning: { main: '#f59e0b', contrastText: '#09090b' },
+  error: { main: '#ef4444', contrastText: '#09090b' },
+  info: { main: '#a1a1aa', contrastText: '#09090b' },
 }
 
-export default palette
+export const lightPalette = {
+  mode: 'light',
+  primary: { main: '#09090b', light: '#27272a', dark: '#09090b', contrastText: '#ffffff' },
+  divider: '#e4e4e7',
+  background: { default: '#ffffff', paper: '#f8fafc' },
+  text: { primary: '#09090b', secondary: '#52525b' },
+  success: { main: '#16a34a', contrastText: '#09090b' },
+  warning: { main: '#d97706', contrastText: '#09090b' },
+  error: { main: '#dc2626', contrastText: '#ffffff' },
+  info: { main: '#52525b', contrastText: '#ffffff' },
+}
