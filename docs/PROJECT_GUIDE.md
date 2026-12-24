@@ -2,7 +2,7 @@
 
 AutoOpsAI monitors websites and APIs. It answers three operational questions. Did the endpoint respond? Did the response have the expected data? How old was the data when it arrived? It records failures and recoveries so teams can inspect the cause of an incident even if the endpoint is healthy again.
 
-## Two ways to use the product
+## Ways to use the product
 
 | Workflow | How it works |
 | --- | --- |
@@ -20,6 +20,10 @@ AutoOpsAI stores catalog and workspace polling history from the time it begins c
 3. Spring's catalog job polls its fixed provider URLs approximately every five minutes by default. The workspace scheduler polls each active resource according to its configured interval and account quota. Both paths use the same HTTP probe and egress policy. The production stack routes outbound probes through Squid.
 4. Catalog polling stores selected numeric values, the poll outcome, and timestamps. Workspace polling stores availability, latency, and numeric JSON metrics, plus separate freshness, field-check, and schema evidence. Repeated failures are grouped into an incident and a passing poll records recovery.
 5. The dashboard asks the history API for a metric and time interval. PostgreSQL filters matching samples by timestamp and groups them into roughly 120 buckets. Each populated bucket returns the average, minimum, maximum, and sample count.
+
+## Integrations and billing
+
+The **Integrations** page starts account-owned monitoring for Open-Meteo, USGS, public GitHub repositories, World Bank data, custom JSON APIs, or websites. Pricing reads configured Stripe prices, and paid plans use hosted Checkout. Signed Stripe events drive the plan and monitor quota shown in the workspace. [Stripe setup guide](BILLING.md) · [Payment gateway architecture](PAYMENT_ARCHITECTURE.md)
 
 ## Time-series storage and controls
 
@@ -41,5 +45,7 @@ Follow [local setup](LOCAL_SETUP.md). Open the app, sign in, then select **Live 
 
 ## Design diagrams
 
-- [HLD PNG](architecture/AutoOpsAI-HLD-live-data.png)
-- [LLD PNG](architecture/AutoOpsAI-LLD-live-data.png)
+- [Project HLD](HLD.md) · [PNG](architecture/AutoOpsAI-HLD-current.png)
+- [Project LLD](LLD.md) · [PNG](architecture/AutoOpsAI-LLD-current.png)
+- [Payment HLD PNG](architecture/AutoOpsAI-Stripe-HLD.png) · [Payment LLD PNG](architecture/AutoOpsAI-Stripe-LLD.png)
+- [Interview prep](INTERVIEW_PREP.md)

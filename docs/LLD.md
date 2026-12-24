@@ -1,70 +1,31 @@
-# AutoOpsAI — Low-Level Design (LLD)
+# AutoOpsAI low-level design
 
-## 1. Backend Packages
-`controller → service → repository → entity`, with `strategy`, `monitoring`, `security`, `mapper`, `dto`, `exception`, `events` and `websocket` supporting modules.
+[Download the current project LLD PNG](architecture/AutoOpsAI-LLD-current.png)
 
-## 2. Authentication
-- `AuthController` exposes register/login/refresh/logout.
-- `AuthService` hashes passwords, issues JWTs and serializes sign-in, rotation and sign-out per account. The refresh credential is sent in an HttpOnly cookie and stored as a SHA-256 hash.
-- `JwtUtils` creates/parses access tokens.
-- `SessionAuthenticator` verifies the JWT, checks the active account session and reads roles from the database. The HTTP filter and STOMP handshake use the same checks.
-- `AuthUtil` reads the current user.
+## Application components
 
-## 3. Resources
-`ResourceEntity` contains UUID, owner ID, name, type, URL, frequency, status and audit timestamps.
+| Component | Responsibility |
+| --- | --- |
+| `AuthService`, `SessionAuthenticator`, `AuthUtil` | Validate credentials, issue and rotate session credentials, and resolve identities for protected operations. |
+| `ResourceService`, `ResourceRepository` | Lock the owning account during resource writes, enforce quota, validate URL and feed checks, and persist account-owned configuration. |
+| `DashboardGeneratorService`, `MonitoringService`, `MonitoringScheduler` | Start dashboard generation after commit, publish progress, and reconcile active collectors with the intended resource set. |
+| `HttpProbe`, `WebsiteMonitor`, `ApiMonitor` | Fetch a bounded response and collect availability, latency, HTTP or numeric telemetry, and supported API checks. |
+| `LiveCatalog` | Poll shared fixed provider feeds. Store provider status and read-only measurements separately from account data. |
+| `TimeSeriesService`, `WorkspaceOverviewService` | Query owner-scoped or published catalog data by timestamp. Return history buckets and workspace aggregates. |
+| `StripePayments`, `BillingService`, `MonitoringLimits` | Create hosted sessions, validate signed events, sync plan state, and enforce monitor capacity. |
 
-`ResourceService`:
-- validates and creates resources
-- checks owner ID for update/delete/get/enable/disable
-- publishes a resource-created event processed asynchronously after commit
+## Resource and catalog execution
 
-`ResourceRepository` provides paged queries by owner/type/status.
+1. The frontend prefills the public endpoint and supported input fields from the selected integration. Users submit the monitor to `POST /api/resources`.
+2. The backend resolves the user from the session, serializes resource writes with an account row lock, and checks the configured target, active quota, and API feed criteria.
+3. The workspace scheduler runs the eligible collector at the configured interval. Separately, the catalog scheduler polls its fixed public sources.
+4. The backend stores workspace samples in `metrics` and public catalog samples in `catalog_samples`. Catalog status, check state, and incident transitions use separate tables. A successful HTTP response can still fail freshness or field validation.
+5. History queries apply a bounded UTC time window and aggregate populated buckets. The workspace overview computes response latency percentiles over probe measurements. An empty bucket means there were no samples in that interval.
 
-## 4. Dashboards
-`DashboardEntity` contains resource/user/name/type/status.
-`WidgetEntity` contains dashboard/type/position/configuration.
-`MetricEntity` contains resource/dashboard/type/value/metadata/timestamp.
+## Quotas and storage
 
-`DashboardGeneratorService` runs asynchronously:
-1. load resource
-2. select strategy
-3. analyze resource
-4. discover widgets
-5. create dashboard/widgets
-6. initialize monitoring
-7. mark active
-8. publish progress
+Starter uses the deployment's configured base limits. Pro and Enterprise scale active monitor and saved-resource capacity by two and four. Resource creation and scheduler reconciliation use the same plan-specific quota rules. On downgrade, excess active monitors are paused while configurations remain saved.
 
-## 5. Monitoring
-- `Monitor` defines the RxJava metric stream contract.
-- `WebsiteMonitor`/`ApiMonitor` perform target checks and emit metric objects.
-- `MetricCollector` subscribes and forwards emitted values.
-- `MonitoringScheduler` tracks collectors in a concurrent in-memory map.
-- `MetricPersistenceService` persists metric values.
-- `MonitoringEventPublisher` publishes monitoring events.
+The query window is capped at 30 days. Retention is independently configurable and defaults to 30 days. PostgreSQL indexes are scoped by resource or feed, metric, and timestamp. Flyway manages schema migrations, including V15 for `billing_accounts`.
 
-## 6. WebSocket
-- STOMP endpoint: `/ws`
-- broker destinations: `/topic`, `/queue`
-- user destination: `/user/queue/dashboard-progress`
-- progress event: dashboardId, resourceId, stage, percentage, message, timestamp, status
-
-## 7. Database
-Flyway migrations create users, refresh_tokens, resources, dashboards, widgets and metrics. Resource, dashboard, widget and metric indexes are created for owner/filter queries.
-
-## 8. Frontend
-- React/Vite application shell
-- Lazy-loaded landing, login, resource and dashboard modules
-- Zustand stores authentication state
-- Axios attaches bearer token
-- 401 clears local auth state
-
-## 9. Remaining Low-Level Gaps
-- Replace simulated probes with real HTTP probes
-- use resource monitoringFrequency
-- stop and restore collectors by lifecycle
-- make dashboard refresh/regeneration real
-- add protected routes and WebSocket subscription
-- add typed exception responses and frontend refresh handling
-- add tests for auth, ownership, monitoring and dashboard generation
-
+[Payment gateway HLD and LLD](PAYMENT_ARCHITECTURE.md) · [Interview guide](INTERVIEW_PREP.md)

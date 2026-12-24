@@ -9,14 +9,14 @@ import ROUTES from '../../routes/RouteConstants'
 import { API_ENDPOINTS } from '../../services/api/ApiEndpoints'
 
 export default function Login() {
-  const [mode, setMode] = useState('login')
+  const { state } = useLocation()
+  const [mode, setMode] = useState(state?.register ? 'register' : 'login')
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [passwordVisible, setPasswordVisible] = useState(false)
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const navigate = useNavigate()
-  const { state } = useLocation()
 
   async function submit(event) {
     event.preventDefault()
@@ -25,9 +25,11 @@ export default function Login() {
     try {
       const endpoint = mode === 'login' ? API_ENDPOINTS.AUTH.LOGIN : API_ENDPOINTS.AUTH.REGISTER
       await signIn(endpoint, { username, password })
-      const returnPath = [ROUTES.LIVE_DATA, ROUTES.RESOURCE_ONBOARD, ROUTES.MONITORS].includes(state?.returnPath)
+      const returnPath = [ROUTES.LIVE_DATA, ROUTES.RESOURCE_ONBOARD, ROUTES.MONITORS, ROUTES.DASHBOARD_HUB, ROUTES.BILLING].includes(state?.returnPath)
         ? state.returnPath : ROUTES.DASHBOARD_HUB
-      navigate(returnPath, { replace: true })
+      const returnSearch = typeof state?.returnSearch === 'string' && state.returnSearch.startsWith('?')
+        ? state.returnSearch : ''
+      navigate({ pathname: returnPath, search: returnSearch }, { replace: true })
     } catch (err) {
       setError(err.response?.data?.error || 'Authentication failed')
     } finally {

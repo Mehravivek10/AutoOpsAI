@@ -1,5 +1,6 @@
 export const sourcePresets = [
   {
+    id: 'open-meteo',
     name: 'Delhi weather',
     source: 'Open-Meteo',
     description: 'Temperature, humidity and wind from the current weather model.',
@@ -15,6 +16,7 @@ export const sourcePresets = [
     },
   },
   {
+    id: 'usgs',
     name: 'Global earthquakes',
     source: 'USGS',
     description: 'Count and magnitudes of earthquakes at magnitude 4.5 or above in the past day.',
@@ -22,6 +24,7 @@ export const sourcePresets = [
     interval: 300,
   },
   {
+    id: 'github',
     name: 'GitHub Docs repository',
     source: 'GitHub',
     description: 'Repository statistics including stars, forks and open issues.',
@@ -29,6 +32,7 @@ export const sourcePresets = [
     interval: 900,
   },
   {
+    id: 'world-bank',
     name: 'India population',
     source: 'World Bank',
     description: 'The latest available annual population figure.',

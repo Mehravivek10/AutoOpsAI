@@ -5,6 +5,8 @@ export const ROUTES = {
   LOGIN: '/login',
   REGISTER: '/register',
   LIVE_DATA: '/live-data',
+  INTEGRATIONS: '/integrations',
+  BILLING: '/billing',
   DASHBOARD_HUB: '/dashboard',
   DEMO: '/demo',
   MONITORS: '/monitors',

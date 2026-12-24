@@ -15,7 +15,7 @@ Set the usual local database and JWT environment variables for Spring Boot. Use 
 
 ```sh
 export APP_MONITOR_EGRESS_PROXY=http://127.0.0.1:8879
-export APP_MONITOR_ALLOWED_HOSTS=fixture.autoops.test,api.open-meteo.com,earthquake.usgs.gov,api.github.com
+export APP_MONITOR_ALLOWED_HOSTS=fixture.autoops.test,api.open-meteo.com,earthquake.usgs.gov,api.github.com,api.worldbank.org
 export APP_MONITOR_MIN_INTERVAL_SECONDS=10
 export APP_AUTH_SECURE_COOKIE=false
 cd backend

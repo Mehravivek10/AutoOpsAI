@@ -1,23 +1,20 @@
 import { useState } from 'react'
-import { Activity, ArrowRight, Bell, ChevronRight, Globe2, Menu, Radio, Signal, Webhook, X } from 'lucide-react'
+import { Activity, ArrowRight, CircleAlert, Clock3, Globe2, Menu, Signal, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useAuthStore } from '../store/authStore'
 import { ProductLogo, StatusDot, UptimeBars } from '../modules/observability/ui'
+import { Pricing } from '../modules/billing/Pricing'
+import { IntegrationCards } from '../modules/integrations/IntegrationDirectory'
 import { monoClass, panelClass } from '../modules/observability/display'
 import ROUTES from '../routes/RouteConstants'
 
 const nav = [['Features', '#features'], ['Integrations', '#integrations'], ['Status', '#status'], ['Pricing', '#pricing']]
 const regions = ['US-East', 'EU-Central', 'AP-South']
 const features = [
-  [Activity, 'Real-time telemetry', 'Inspect response latency, uptime, and the data your APIs return.'],
-  [Bell, 'Instant incident alerts', 'See how an incident could surface the failing check and when it started.', 'Preview'],
-  [Globe2, 'Multi-region checks', 'Compare example probe results across three locations.', 'Preview'],
-  [Radio, 'Public status pages', 'Preview a shareable health summary for services and regions.', 'Preview'],
-]
-const plans = [
-  { name: 'Starter', cost: '$0', summary: 'For a small monitoring workspace.', items: ['Website and API checks', 'Shared live data catalog', 'Time-range history'] },
-  { name: 'Pro', cost: '$29', annual: '$24', summary: 'For teams managing production services.', items: ['Expanded monitoring quotas', 'Incident review', 'Multi-region monitoring'] },
-  { name: 'Enterprise', cost: 'Custom', summary: 'For teams with tailored operating requirements.', items: ['Tailored retention', 'Organization access controls', 'Dedicated support'] },
+  [Activity, 'Real-time telemetry', 'See actual uptime checks, response time percentiles, and endpoint health in your workspace.', 'Open monitoring dashboard', ROUTES.DASHBOARD_HUB],
+  [CircleAlert, 'Incident timeline', 'Review current failures and open a monitor to inspect its recent check evidence.', 'Review incidents', ROUTES.DASHBOARD_HUB + '?view=Incidents'],
+  [Globe2, 'Website availability', 'Set up recurring availability and response-time checks for a public website.', 'Set up a website monitor', ROUTES.RESOURCE_ONBOARD + '?integration=website'],
+  [Clock3, 'API data freshness', 'Check whether a response contains fresh data and fields of the expected type.', 'Configure an API check', ROUTES.RESOURCE_ONBOARD + '?integration=api'],
 ]
 const demoUptime = Array.from({ length: 30 }, (_, index) => ({ status: index === 12 ? 'degraded' : 'up' }))
 const chartPreview = {
@@ -61,39 +58,6 @@ function DashboardPreview() {
           <div className="mb-2 flex justify-between gap-2 text-xs"><span>30-day uptime</span><span className={`${monoClass} text-muted`}>99.98%</span></div>
           <UptimeBars days={demoUptime} small />
         </div>
-      </div>
-    </section>
-  )
-}
-
-function Pricing({ start }) {
-  const [annual, setAnnual] = useState(false)
-  return (
-    <section id="pricing" className={`${outer} scroll-mt-24 pb-20 pt-16`}>
-      <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
-        <div className="space-y-2"><h2 className={sectionTitle}>Pricing</h2><p className="text-sm text-muted">Illustrative plans. Billing is not enabled.</p></div>
-        <div className="flex gap-1" aria-label="Billing period">
-          <button type="button" className={`ops-button ${!annual ? 'ops-active' : ''}`} aria-pressed={!annual} onClick={() => setAnnual(false)}>Monthly</button>
-          <button type="button" className={`ops-button ${annual ? 'ops-active' : ''}`} aria-pressed={annual} onClick={() => setAnnual(true)}>Yearly</button>
-        </div>
-      </div>
-      <div className="grid gap-3 md:grid-cols-3">
-        {plans.map((plan) => (
-          <article key={plan.name} className={`${panelClass} flex flex-col gap-4 p-5 sm:p-6 ${plan.name === 'Pro' ? 'border-action!' : ''}`}>
-            <h3 className="text-base font-semibold">{plan.name}</h3>
-            <div className="flex items-baseline gap-1.5">
-              <span className={`${monoClass} text-3xl font-semibold tracking-tight`}>{annual && plan.annual ? plan.annual : plan.cost}</span>
-              {plan.cost !== 'Custom' && <span className="text-xs text-muted">/ month</span>}
-            </div>
-            <p className="text-sm text-muted">{plan.summary}</p>
-            <ul className="grid gap-2 text-sm">
-              {plan.items.map((item) => <li key={item} className="flex items-center gap-2"><ChevronRight size={14} aria-hidden="true" />{item}</li>)}
-            </ul>
-            <Link to={plan.name === 'Starter' ? start : ROUTES.DEMO} className={`ops-button mt-auto ${plan.name === 'Pro' ? 'ops-button-primary' : ''}`}>
-              {plan.name === 'Starter' ? 'Get started' : 'Explore preview'}<ArrowRight size={14} aria-hidden="true" />
-            </Link>
-          </article>
-        ))}
       </div>
     </section>
   )
@@ -155,28 +119,28 @@ export default function Landing() {
         </section>
 
         <section id="features" className={`${outer} scroll-mt-16 py-16`}>
-          <h2 className={`${sectionTitle} mb-6!`}>Inside the monitoring workspace</h2>
+          <h2 className={`${sectionTitle} mb-6!`}>Monitoring tools</h2>
           <div className="grid gap-3 sm:grid-cols-2">
-            {features.map(([Icon, title, detail, flag]) => (
-              <article key={title} className={`${panelClass} flex min-h-36 flex-col justify-between gap-4 p-5 sm:p-6`}>
-                <div className="flex justify-between gap-2"><Icon size={21} strokeWidth={1.6} aria-hidden="true" />{flag && <span className={`${monoClass} text-[10px] text-muted`}>{flag}</span>}</div>
-                <div className="space-y-1"><h3 className="text-base font-semibold">{title}</h3><p className="text-sm text-muted">{detail}</p></div>
+            {features.map(([Icon, title, detail, action, to]) => (
+              <article key={title} className={`${panelClass} flex min-h-36 flex-col gap-4 p-5 sm:p-6`}>
+                <Icon size={21} strokeWidth={1.6} aria-hidden="true" />
+                <div className="grid gap-1"><h3 className="text-base font-semibold">{title}</h3><p className="text-sm text-muted">{detail}</p></div>
+                <Link to={to} className="ops-button mt-auto self-start">{action}<ArrowRight size={14} aria-hidden="true" /></Link>
               </article>
             ))}
           </div>
         </section>
 
         <section id="integrations" className="scroll-mt-16 border-y border-solid border-edge bg-panel">
-          <div className={`${outer} flex flex-wrap items-center justify-between gap-5 py-10`}>
-            <div className="space-y-2"><h2 className="text-2xl font-semibold tracking-tight">Integrations</h2><p className="text-sm text-muted">Explore built-in feeds or monitor a public API endpoint.</p></div>
-            <div className="flex flex-wrap gap-2">
-              {['Open-Meteo', 'USGS', 'GitHub'].map((source) => (
-                <Link key={source} className="ops-button" to={ROUTES.LIVE_DATA}><Webhook size={14} aria-hidden="true" />{source}</Link>
-              ))}
+          <div className={`${outer} grid gap-6 py-12`}>
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div className="grid gap-2"><h2 className="text-2xl font-semibold tracking-tight">Integrations</h2><p className="text-sm text-muted">Connect a provider to start collecting checks in your workspace.</p></div>
+              <Link className="ops-button" to={ROUTES.INTEGRATIONS}>Browse all integrations<ArrowRight size={14} aria-hidden="true" /></Link>
             </div>
+            <IntegrationCards featured />
           </div>
         </section>
-        <Pricing start={start} />
+        <div className={`${outer} pb-20 pt-16`}><Pricing /></div>
       </main>
       <footer className="border-t border-solid border-edge bg-panel">
         <div className={`${outer} flex flex-wrap items-center justify-between gap-4 py-5`}>

@@ -47,7 +47,7 @@ public class ResourceController {
 
     @GetMapping("/limits")
     public ResponseEntity<ApiResponse<?>> limits() {
-        return ResponseEntity.ok(ApiResponse.ok("", resourceService.getLimits()));
+        return ResponseEntity.ok(ApiResponse.ok("", resourceService.getLimits(authUtil.getCurrentUser().orElseThrow().getId())));
     }
 
     @GetMapping("/{id}")
