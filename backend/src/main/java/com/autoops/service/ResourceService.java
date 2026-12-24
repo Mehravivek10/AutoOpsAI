@@ -2,6 +2,7 @@ package com.autoops.service;
 
 import com.autoops.constants.ResourceStatus;
 import com.autoops.dto.ResourceDTOs;
+import com.autoops.dto.FeedChecks;
 import com.autoops.entity.ResourceEntity;
 import com.autoops.events.DashboardEvents;
 import org.springframework.context.ApplicationEventPublisher;
@@ -20,6 +21,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Objects;
 import java.util.UUID;
 
 @Service
@@ -53,6 +55,9 @@ public class ResourceService {
         }
         requireActiveSlot(userId);
         ResourceEntity entity = ResourceMapper.fromCreateRequest(req, userId, principal);
+        var checks = FeedChecks.validate(req.getFeedChecks(), entity.getResourceType());
+        entity.setFeedChecks(checks);
+        if (checks != null) entity.setFeedChecksRevision(UUID.randomUUID());
         entity.setStatus(ResourceStatus.ACTIVE);
         entity.setMonitoringFrequency(limits.interval(req.getMonitoringFrequency()));
         ResourceEntity saved = repository.save(entity);
@@ -69,6 +74,14 @@ public class ResourceService {
         if (req.getResourceUrl() != null) validationService.validateCreate(entity.getResourceType(), req.getResourceUrl());
         limits.validateInterval(req.getMonitoringFrequency());
         boolean restart = req.getResourceUrl() != null || req.getMonitoringFrequency() != null;
+        var checks = req.getFeedChecks() == null ? entity.getFeedChecks()
+                : FeedChecks.validate(req.getFeedChecks(), entity.getResourceType());
+        boolean sourceChanged = req.getResourceUrl() != null && !req.getResourceUrl().equals(entity.getResourceUrl());
+        if (sourceChanged || !Objects.equals(checks, entity.getFeedChecks())) {
+            entity.setFeedChecks(checks);
+            entity.setFeedChecksRevision(checks == null ? null : UUID.randomUUID());
+            restart = true;
+        }
         ResourceMapper.updateFromRequest(entity, req, principal);
         ResourceEntity saved = repository.save(entity);
         if (restart) {

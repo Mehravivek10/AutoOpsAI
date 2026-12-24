@@ -13,6 +13,7 @@ services:
       DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD for public deployment}
       JWT_SECRET: ${JWT_SECRET:?Set a random JWT_SECRET for public deployment}
       APP_AUTH_SECURE_COOKIE: "true"
+      APP_CATALOG_ENABLED: ${APP_CATALOG_ENABLED:-false}
       APP_API_DOCS_ENABLED: "false"
       APP_CORS_ALLOWED_ORIGINS: ${APP_PUBLIC_ORIGIN:?Set APP_PUBLIC_ORIGIN to the public HTTPS origin}
       APP_AUTH_TRUSTED_PROXY: 172.28.190.2

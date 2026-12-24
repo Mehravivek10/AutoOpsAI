@@ -4,11 +4,14 @@ import { Link, useNavigate } from 'react-router-dom'
 import ApiClient from '../../../services/api/ApiClient'
 import { API_ENDPOINTS } from '../../../services/api/ApiEndpoints'
 
+import ThemeModeButton from '../../../shared/components/ThemeModeButton'
 import HomeButton from '../../../shared/components/HomeButton'
 import ROUTES from '../../../routes/RouteConstants'
 import { sourcePresets } from '../sourcePresets'
+import FeedCheckFields from '../components/FeedCheckFields'
+import { emptyChecks } from '../feedChecks'
 
-const ResourceOnboarding = () => {
+const ResourceOnboarding = ({ onThemeToggle }) => {
   const navigate = useNavigate()
   const [resourceName, setResourceName] = useState('')
   const [resourceType, setResourceType] = useState('API')
@@ -18,6 +21,7 @@ const ResourceOnboarding = () => {
   const [saving, setSaving] = useState(false)
   const [limits, setLimits] = useState(null)
   const [selectedPreset, setSelectedPreset] = useState(null)
+  const [feedChecks, setFeedChecks] = useState(emptyChecks)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -36,6 +40,7 @@ const ResourceOnboarding = () => {
     setResourceUrl(preset.url)
     setMonitoringFrequency(Math.max(preset.interval, limits?.minIntervalSeconds ?? 10))
     setSelectedPreset(preset.name)
+    setFeedChecks(preset.feedChecks ?? emptyChecks)
   }
 
   async function submit(event) {
@@ -43,8 +48,11 @@ const ResourceOnboarding = () => {
     setError('')
     setSaving(true)
     try {
-      const { data } = await ApiClient.post(API_ENDPOINTS.RESOURCES, { resourceName, resourceType, resourceUrl, monitoringFrequency })
-      navigate(ROUTES.DASHBOARD_HUB, { state: { resourceId: data.data.id } })
+      const { data } = await ApiClient.post(API_ENDPOINTS.RESOURCES, {
+        resourceName, resourceType, resourceUrl, monitoringFrequency,
+        feedChecks: resourceType === 'API' ? feedChecks : null,
+      })
+      navigate(ROUTES.MONITORS, { state: { resourceId: data.data.id } })
     } catch (err) {
       setError(err.response?.data?.error || 'Unable to onboard the resource')
     } finally {
@@ -53,16 +61,19 @@ const ResourceOnboarding = () => {
   }
 
   return (
-    <Container maxWidth="lg" sx={{ py: { xs: 4, md: 7 } }}>
+    <Container component="main" maxWidth="lg" sx={{ py: { xs: 4, md: 7 } }}>
       <Stack spacing={4}>
-        <Stack direction="row" spacing={1}>
-          <HomeButton />
-          <Button component={Link} to={ROUTES.DASHBOARD_HUB}>Dashboard</Button>
+        <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={1}>
+          <Stack direction="row" spacing={1}>
+            <HomeButton />
+            <Button component={Link} to={ROUTES.DASHBOARD_HUB}>Dashboard</Button>
+          </Stack>
+          <ThemeModeButton onClick={onThemeToggle} />
         </Stack>
         <Box>
-          <Typography variant="h2">Onboard a resource</Typography>
+          <Typography variant="h2" component="h1">Onboard a resource</Typography>
           <Typography variant="body1" mt={1.5} color="text.secondary" sx={{ maxWidth: 650 }}>
-            Connect a public website or API. AutoOps will validate the URL, generate a dashboard, and store live monitoring metrics in PostgreSQL.
+            Connect a public website or API and choose what to monitor.
           </Typography>
         </Box>
 
@@ -71,11 +82,15 @@ const ResourceOnboarding = () => {
           <Grid container spacing={2}>
             {sourcePresets.map((preset) => (
               <Grid item xs={12} sm={6} md={3} key={preset.name}>
-                <Card variant="outlined" sx={{ height: '100%', borderColor: selectedPreset === preset.name ? 'primary.main' : 'divider' }}>
+                <Card variant="outlined" sx={{
+                  height: '100%', borderColor: selectedPreset === preset.name ? 'primary.main' : 'divider',
+                  transition: 'border-color 160ms ease',
+                  '&:hover, &:focus-within': { borderColor: 'primary.main' },
+                }}>
                   <CardActionArea
                     aria-pressed={selectedPreset === preset.name}
                     onClick={() => selectPreset(preset)}
-                    sx={{ height: '100%', alignItems: 'start' }}
+                    sx={{ height: '100%', alignItems: 'start', bgcolor: selectedPreset === preset.name ? 'action.selected' : 'transparent' }}
                   >
                     <CardContent sx={{ p: 2.5 }}>
                       <Typography variant="caption" color="primary.main" fontWeight={800}>{preset.source}</Typography>
@@ -104,6 +119,12 @@ const ResourceOnboarding = () => {
                 inputProps={{ min: limits?.minIntervalSeconds ?? 10, step: 1 }}
                 value={monitoringFrequency} onChange={(event) => setMonitoringFrequency(Number(event.target.value))}
                 helperText={limits ? `Minimum ${limits.minIntervalSeconds} seconds` : undefined} required />
+              {resourceType === 'API' && (
+                <Box>
+                  <Typography variant="h6" mb={1}>Feed checks</Typography>
+                  <FeedCheckFields value={feedChecks} onChange={setFeedChecks} />
+                </Box>
+              )}
               {limits && <Typography variant="caption" color="text.secondary">
                 Up to {limits.maxActive} active monitors and {limits.maxResources} saved resources per account.
               </Typography>}

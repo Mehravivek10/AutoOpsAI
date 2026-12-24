@@ -1,41 +1,102 @@
+@layer theme, base, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities);
+
+@theme inline {
+  --font-sans: Inter, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+  --color-canvas: var(--ops-canvas);
+  --color-panel: var(--ops-panel);
+  --color-edge: var(--ops-edge);
+  --color-ink: var(--ops-ink);
+  --color-muted: var(--ops-muted);
+  --color-action: var(--ops-action);
+  --color-action-ink: var(--ops-action-ink);
+  --color-up: var(--ops-up);
+  --color-warn: var(--ops-warn);
+  --color-down: var(--ops-down);
+}
+
 :root {
-  font-family: Inter, Roboto, Helvetica, Arial, sans-serif;
-  color: #171927;
-  background: #f7f8fc;
+  background: #09090b;
+  color: #fafafa;
+  color-scheme: dark;
+  font-family: Inter, system-ui, sans-serif;
   font-synthesis: none;
-  text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+}
+
+html { min-width: 320px; min-height: 100%; }
+body { margin: 0; }
+#root { min-height: 100vh; }
+
+.ops-ui {
+  --ops-canvas: #09090b;
+  --ops-panel: #121215;
+  --ops-edge: #27272a;
+  --ops-ink: #fafafa;
+  --ops-muted: #a1a1aa;
+  --ops-action: #fff;
+  --ops-action-ink: #09090b;
+  --ops-up: #22c55e;
+  --ops-warn: #f59e0b;
+  --ops-down: #ef4444;
+  background: var(--ops-canvas);
+  color: var(--ops-ink);
+  color-scheme: dark;
+  line-height: 1.5;
+}
+
+.ops-ui[data-mode='light'] {
+  --ops-canvas: #fff;
+  --ops-panel: #f8fafc;
+  --ops-edge: #e4e4e7;
+  --ops-ink: #09090b;
+  --ops-muted: #52525b;
+  --ops-action: #09090b;
+  --ops-action-ink: #fff;
+  --ops-up: #16a34a;
+  --ops-warn: #d97706;
+  --ops-down: #dc2626;
   color-scheme: light;
 }
 
-* {
-  box-sizing: border-box;
+@layer base {
+  .ops-ui *, .ops-ui *::before, .ops-ui *::after { box-sizing: border-box; border-width: 0; border-style: solid; }
+  .ops-ui :is(h1, h2, h3, p, ul, figure) { margin: 0; }
+  .ops-ui ul { padding: 0; list-style: none; }
+  .ops-ui a { color: inherit; text-decoration: none; }
+  .ops-ui button, .ops-ui input, .ops-ui select { font: inherit; color: inherit; }
+  .ops-ui button { cursor: pointer; }
+  .ops-ui button:disabled { cursor: default; }
+  .ops-ui :focus-visible { outline: 2px solid var(--ops-ink); outline-offset: 3px; }
+  .ops-ui [hidden] { display: none !important; }
 }
 
-html {
-  min-width: 320px;
-  min-height: 100%;
-  background: #f7f8fc;
+.ops-grid-background {
+  background-image: linear-gradient(#27272a55 1px, transparent 1px), linear-gradient(90deg, #27272a55 1px, transparent 1px);
+  background-size: 40px 40px;
+  mask-image: linear-gradient(to bottom, transparent, #000 14%, #000 66%, transparent);
 }
 
-body {
-  margin: 0;
-  min-width: 320px;
-  min-height: 100vh;
-  background: #f7f8fc;
+.ops-button {
+  display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
+  min-height: 40px; padding: .5rem .875rem; border: 1px solid var(--ops-edge);
+  border-radius: .45rem; background: var(--ops-panel); color: var(--ops-ink);
+  font-size: .8125rem; font-weight: 600; white-space: nowrap; transition: opacity 150ms, border-color 150ms;
 }
-
-#root {
-  min-height: 100vh;
+.ops-ui .ops-button-primary { background: var(--ops-action); color: var(--ops-action-ink); border-color: var(--ops-action); }
+.ops-ui .ops-button:hover { opacity: .84; border-color: var(--ops-muted); }
+.ops-ui .ops-button:disabled { opacity: .45; }
+.ops-ui .ops-control {
+  min-height: 36px; border: 1px solid var(--ops-edge); border-radius: .4rem;
+  padding: .35rem .6rem; background: var(--ops-canvas);
 }
+.ops-ui .ops-active { background: var(--ops-action); color: var(--ops-action-ink); border-color: var(--ops-action); }
 
-button,
-input {
-  font-family: inherit;
-}
+@keyframes ops-pulse { 50% { opacity: .38; } }
+.ops-pulse { animation: ops-pulse 2.4s ease-in-out infinite; }
 
-::selection {
-  color: #171927;
-  background: #dedfff;
+@media (prefers-reduced-motion: reduce) {
+  .ops-ui *, .ops-ui *::before, .ops-ui *::after { animation: none !important; transition: none !important; }
 }

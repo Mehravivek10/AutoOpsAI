@@ -9,6 +9,7 @@ import com.autoops.repository.MetricRepository;
 import com.autoops.repository.ResourceRepository;
 import com.autoops.security.AuthUtil;
 import com.autoops.service.DataQualityService;
+import com.autoops.service.TimeSeriesService;
 import com.autoops.web.ApiResponse;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.ResponseEntity;
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,16 +33,18 @@ public class MetricController {
     private final ResourceRepository resourceRepository;
     private final AuthUtil authUtil;
     private final DataQualityService dataQualityService;
+    private final TimeSeriesService timeSeries;
 
     public MetricController(
             MetricRepository metricRepository,
             ResourceRepository resourceRepository,
             AuthUtil authUtil,
-            DataQualityService dataQualityService) {
+            DataQualityService dataQualityService, TimeSeriesService timeSeries) {
         this.metricRepository = metricRepository;
         this.resourceRepository = resourceRepository;
         this.authUtil = authUtil;
         this.dataQualityService = dataQualityService;
+        this.timeSeries = timeSeries;
     }
 
     @GetMapping("/resource/{resourceId}")
@@ -61,6 +65,13 @@ public class MetricController {
         var samples = metricRepository.findByResourceIdAndMetricTypeOrderByCreatedAtDescIdDesc(
                 resource.getId(), metricType, PageRequest.of(0, limit));
         return ResponseEntity.ok(ApiResponse.ok("", samples));
+    }
+
+    @GetMapping("/resource/{resourceId}/history")
+    public ApiResponse<TimeSeriesService.Series> history(@PathVariable UUID resourceId,
+            @RequestParam String metricType, @RequestParam Instant from, @RequestParam Instant to) {
+        var resource = getOwnedResource(resourceId);
+        return ApiResponse.ok("", timeSeries.resource(resource.getId(), metricType, from, to));
     }
 
     @GetMapping("/resource/{resourceId}/summary")

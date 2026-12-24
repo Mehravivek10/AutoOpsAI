@@ -25,11 +25,13 @@ The [implementation notes and improvement plan](docs/GAP_ANALYSIS.md) cover API 
 
 ## Connecting real data
 
+Open **Live data** for the shared public catalog. Use **Time-range history** to select a preset or a custom window on catalog and workspace charts. See the [project guide](docs/PROJECT_GUIDE.md) for how the built-in feeds and stored history work.
+
 From the monitoring workspace, choose **Add resource**, select a preset, and choose **Connect resource**. The first sample appears after the configured polling interval. The dashboard opens the new resource, and the **Metric explorer** lets you select a metric, choose up to 120 samples, and inspect values on the chart. For JSON APIs, selecting a numeric field plots its history.
 
 | Preset | What you can inspect | Default polling |
 | --- | --- | --- |
-| [Delhi weather](https://api.open-meteo.com/v1/forecast?latitude=28.6139&longitude=77.2090&current=temperature_2m,relative_humidity_2m,wind_speed_10m&timezone=Asia%2FKolkata) | Open-Meteo current temperature, humidity, and wind | 5 minutes |
+| [Delhi weather](https://api.open-meteo.com/v1/forecast?latitude=28.6139&longitude=77.2090&current=temperature_2m,relative_humidity_2m,wind_speed_10m&timezone=GMT&timeformat=unixtime) | Open-Meteo current temperature, humidity, and wind | 5 minutes |
 | [Global earthquakes](https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_day.geojson) | USGS count and recent magnitudes of earthquakes at magnitude 4.5 or above | 5 minutes |
 | [GitHub Docs repository](https://api.github.com/repos/github/docs) | Stars, forks, and open issues | 15 minutes |
 | [India population](https://api.worldbank.org/v2/country/IND/indicator/SP.POP.TOTL?format=json&mrnev=1) | The latest available annual population figure | 1 hour |
@@ -38,14 +40,16 @@ The timestamp on the chart is when AutoOpsAI polled the endpoint. An annual popu
 
 The connector stores health metrics and numeric JSON values in PostgreSQL. Numeric fields use `DATA_*` metric types, with the JSON path, source URL, and unit when available in metadata. The dashboard uses the authenticated endpoint `GET /api/metrics/resource/{resourceId}/series?metricType=AVAILABILITY&limit=30` to retrieve the newest samples for one metric.
 
-API resources also expose freshness and schema-change details at `GET /api/metrics/resource/{resourceId}/quality`. The first valid JSON response establishes a schema baseline; later added, removed, or type-changed fields are recorded as data-quality events.
+API resources expose poll activity, schema changes, and feed checks at `GET /api/metrics/resource/{resourceId}/quality`. Configure a source timestamp and required fields during onboarding or through **Edit checks**. The dashboard shows why a poll failed, the last passing values, and when the incident recovered. Try it with the [local Open-Meteo and controlled feed demo](docs/FEED_CHECK_DEMO.md).
 
 For downloaded CSV or larger historical datasets, add a dedicated import pipeline rather than registering the file URL as a monitor; CSV ingestion is not implemented yet.
-Metrics and schema-change events expire after 30 days by default. Set the window for your deployment before running an upgrade against existing data.
+Metrics, schema changes, and feed incident history expire after 30 days by default. Set the window for your deployment before running an upgrade against existing data.
 
 ## Architecture
-- [High-Level Design](docs/architecture/AutoOpsAI-HLD.png)
-- [Low-Level Design](docs/architecture/AutoOpsAI-LLD.png)
+
+- [Project and data flow guide](docs/PROJECT_GUIDE.md)
+- [High-level design](docs/architecture/AutoOpsAI-HLD-live-data.png)
+- [Low-level design](docs/architecture/AutoOpsAI-LLD-live-data.png)
 
 ## Frontend
 ```bash

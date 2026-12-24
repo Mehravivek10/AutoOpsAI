@@ -3,8 +3,16 @@ export const sourcePresets = [
     name: 'Delhi weather',
     source: 'Open-Meteo',
     description: 'Temperature, humidity and wind from the current weather model.',
-    url: 'https://api.open-meteo.com/v1/forecast?latitude=28.6139&longitude=77.2090&current=temperature_2m,relative_humidity_2m,wind_speed_10m&timezone=Asia%2FKolkata',
+    url: 'https://api.open-meteo.com/v1/forecast?latitude=28.6139&longitude=77.2090&current=temperature_2m,relative_humidity_2m,wind_speed_10m&timezone=GMT&timeformat=unixtime',
     interval: 300,
+    feedChecks: {
+      freshness: { path: '/current/time', maxAgeSeconds: 1800 },
+      fields: [
+        { path: '/current/temperature_2m', type: 'NUMBER' },
+        { path: '/current/relative_humidity_2m', type: 'NUMBER', min: 0, max: 100 },
+        { path: '/current/wind_speed_10m', type: 'NUMBER', min: 0 },
+      ],
+    },
   },
   {
     name: 'Global earthquakes',

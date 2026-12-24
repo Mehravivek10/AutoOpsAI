@@ -124,7 +124,15 @@ class DeploymentLimitsIntegrationTest {
         jdbc.update("INSERT INTO auth_rate_windows (bucket, attempts, expires_at) VALUES ('expired-test', 1, ?)",
                 now.minusHours(2));
 
+        jdbc.execute("CREATE TABLE catalog_samples (id UUID PRIMARY KEY, sampled_at TIMESTAMP WITH TIME ZONE)");
+        UUID oldCatalogSample = UUID.randomUUID();
+        UUID recentCatalogSample = UUID.randomUUID();
+        jdbc.update("INSERT INTO catalog_samples VALUES (?, ?), (?, ?)",
+                oldCatalogSample, now.minusDays(31), recentCatalogSample, now.minusDays(29));
+
         new RetentionJob(jdbc, Duration.ofDays(30), 1, 1).prune();
+
+        assertThat(jdbc.queryForList("SELECT id FROM catalog_samples", UUID.class)).containsExactly(recentCatalogSample);
 
         assertThat(jdbc.queryForList("SELECT id FROM metrics WHERE resource_id = ?", UUID.class, resourceId))
                 .containsExactlyInAnyOrder(older, recent).doesNotContain(oldest);
