@@ -1,77 +1,53 @@
 # AutoOpsAI
 
-Full-stack resource monitoring and dashboard generation platform.
+AutoOpsAI monitors public websites and JSON APIs. Use it to see when an endpoint goes down, how quickly it responds, and whether a successful API response still contains fresh, valid data.
 
-## Local setup
-Follow the [local development and data guide](docs/LOCAL_SETUP.md) to create the PostgreSQL database, run all three services, connect open JSON data, and inspect persisted metrics.
+## What you can do
 
-## Backend
+- **Monitor endpoints.** Add a public website or API, choose a polling interval, and inspect availability, latency, HTTP status, and numeric JSON fields.
+- **Catch silent feed failures.** Configure a source timestamp or required JSON fields. The monitor records when a feed fails, when the failure changes, and when a passing poll confirms recovery.
+- **Explore history.** The workspace overview uses real account-owned data for the selected range. The metric explorer provides recent samples and time-range history. The public dashboard preview uses simulated data.
+- **Connect public data.** Use presets for Open-Meteo, USGS, GitHub, and World Bank, or enter your own eligible public URL. The shared live catalog polls independently of account-owned monitors.
+- **Manage subscriptions.** Enable Stripe Checkout and the customer portal to offer paid monitoring tiers.
+
+## Quick start
+
+From the repository root, start PostgreSQL, Spring Boot, and the Nginx-hosted frontend with Docker Compose. The images build the backend and frontend from source.
+
 ```bash
-cd backend
-APP_AUTH_SECURE_COOKIE=false ./mvnw spring-boot:run
+docker compose -f docker/docker-compose.yml up -d --build
 ```
-Configure PostgreSQL with `DB_URL`, `DB_USER`, and `DB_PASSWORD`. Flyway applies schema migrations on startup.
-For deployments outside localhost, set `VITE_API_BASE_URL` to the browser-reachable backend URL and `APP_CORS_ALLOWED_ORIGINS` to a comma-separated list of trusted frontend origins. The Docker frontend image consumes `VITE_API_BASE_URL` at build time.
 
-## Sign-in and access control
+Open [AutoOpsAI on localhost](http://localhost:4173), then register at [/register](http://localhost:4173/register). Use **Integrations** to connect an API preset, wait for the first poll, and open the monitor to inspect its metrics and feed checks.
 
-Register with a username and a password of at least 12 characters and at most 72 UTF-8 bytes. Public registration assigns the standard user role. Each account can access its own resources, dashboards, widgets, metrics, alerts, and live updates.
+```bash
+curl -fsS http://localhost:8080/actuator/health
+```
 
-The SPA keeps the 15-minute access token in memory. A rotating HttpOnly refresh cookie restores the session after reload and expires after 30 days by default. Signing in again replaces the account's previous session. Signing out revokes the session immediately. Existing accounts keep their passwords and data and sign in again after upgrading.
-
-For HTTPS, set `APP_AUTH_SECURE_COOKIE=true` and supply a stable `JWT_SECRET` generated with `openssl rand -hex 32`. Keep the UI and API on the same site so the refresh cookie works, ideally under one origin. Local Docker Compose proxies `/api` and `/ws` through the frontend by default. For local development with separate ports, use the same hostname for both URLs.
-
-The [implementation notes and improvement plan](docs/GAP_ANALYSIS.md) cover API client changes, deployment settings, and the remaining work.
-
-## Connecting real data
-
-Open **Live data** for the shared public catalog. Use **Time-range history** to select a preset or a custom window on catalog and workspace charts. See the [project guide](docs/PROJECT_GUIDE.md) for how the built-in feeds and stored history work.
-
-From the monitoring workspace, choose **Add resource**, select a preset, and choose **Connect resource**. The first sample appears after the configured polling interval. The dashboard opens the new resource, and the **Metric explorer** lets you select a metric, choose up to 120 samples, and inspect values on the chart. For JSON APIs, selecting a numeric field plots its history.
-
-| Preset | What you can inspect | Default polling |
-| --- | --- | --- |
-| [Delhi weather](https://api.open-meteo.com/v1/forecast?latitude=28.6139&longitude=77.2090&current=temperature_2m,relative_humidity_2m,wind_speed_10m&timezone=GMT&timeformat=unixtime) | Open-Meteo current temperature, humidity, and wind | 5 minutes |
-| [Global earthquakes](https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_day.geojson) | USGS count and recent magnitudes of earthquakes at magnitude 4.5 or above | 5 minutes |
-| [GitHub Docs repository](https://api.github.com/repos/github/docs) | Stars, forks, and open issues | 15 minutes |
-| [India population](https://api.worldbank.org/v2/country/IND/indicator/SP.POP.TOTL?format=json&mrnev=1) | The latest available annual population figure | 1 hour |
-
-The timestamp on the chart is when AutoOpsAI polled the endpoint. An annual population figure will repeat until the source publishes another value. Review provider terms and attribution before commercial or higher-volume use. [Open-Meteo documentation](https://open-meteo.com/en/docs) · [USGS GeoJSON specification](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php) · [GitHub repository API](https://docs.github.com/en/rest/repos/repos#get-a-repository) · [World Bank API](https://datahelpdesk.worldbank.org/knowledgebase/articles/898581-api-basic-call-structures)
-
-The connector stores health metrics and numeric JSON values in PostgreSQL. Numeric fields use `DATA_*` metric types, with the JSON path, source URL, and unit when available in metadata. The dashboard uses the authenticated endpoint `GET /api/metrics/resource/{resourceId}/series?metricType=AVAILABILITY&limit=30` to retrieve the newest samples for one metric.
-
-API resources expose poll activity, schema changes, and feed checks at `GET /api/metrics/resource/{resourceId}/quality`. Configure a source timestamp and required fields during onboarding or through **Edit checks**. The dashboard shows why a poll failed, the last passing values, and when the incident recovered. Try it with the [local Open-Meteo and controlled feed demo](docs/FEED_CHECK_DEMO.md).
-
-For downloaded CSV or larger historical datasets, add a dedicated import pipeline rather than registering the file URL as a monitor; CSV ingestion is not implemented yet.
-Metrics, schema changes, and feed incident history expire after 30 days by default. Set the window for your deployment before running an upgrade against existing data.
-
-## Integrations and billing
-
-Open **Integrations** to connect a built-in provider or set up a public website or JSON API monitor. See the [Stripe setup guide](docs/BILLING.md) to enable hosted Checkout and the customer portal for Pro and Enterprise.
+For direct development, use Java 21, PostgreSQL 16 or newer, and Node.js 22. Follow the [local setup guide](docs/LOCAL_SETUP.md) for database credentials, Flyway migrations, and the Vite and Spring Boot commands. The [controlled feed demo](docs/FEED_CHECK_DEMO.md) shows a stale response, a field failure, and recovery while the API still returns HTTP 200.
 
 ## Architecture
 
-- [Project and data flow guide](docs/PROJECT_GUIDE.md)
-- [Project high-level design](docs/HLD.md) · [PNG](docs/architecture/AutoOpsAI-HLD-current.png)
-- [Project low-level design](docs/LLD.md) · [PNG](docs/architecture/AutoOpsAI-LLD-current.png)
-- [Stripe payment architecture](docs/PAYMENT_ARCHITECTURE.md) · [HLD PNG](docs/architecture/AutoOpsAI-Stripe-HLD.png) · [LLD PNG](docs/architecture/AutoOpsAI-Stripe-LLD.png)
-- [Interview prep and demo script](docs/INTERVIEW_PREP.md)
+React, Vite, Tailwind CSS, and MUI provide the frontend. A modular Spring Boot application handles authentication, monitoring, time-range reads, and billing. RxJava schedules resource probes. PostgreSQL stores accounts, metric history, and incident evidence. Flyway manages the schema. The public Compose overlay routes probe traffic through Squid.
 
-## Frontend
-```bash
-cd frontend
-npm install
-npm run dev
-```
+| Document | What it covers |
+| --- | --- |
+| [High-level design](docs/HLD.md) · [PNG](docs/architecture/AutoOpsAI-HLD-current.png) | Components, deployment topology, trust boundaries, and design trade-offs |
+| [Low-level design](docs/LLD.md) · [PNG](docs/architecture/AutoOpsAI-LLD-current.png) | Authentication, monitoring lifecycle, API contracts, storage, and time bucketing |
+| [Stripe architecture](docs/PAYMENT_ARCHITECTURE.md) · [HLD PNG](docs/architecture/AutoOpsAI-Stripe-HLD.png) · [LLD PNG](docs/architecture/AutoOpsAI-Stripe-LLD.png) | Checkout, webhooks, subscription reconciliation, and plan limits |
+| [Project guide](docs/PROJECT_GUIDE.md) · [Interview guide](docs/INTERVIEW_PREP.md) | Data sources, walkthrough, and interview demo |
 
-## Public deployment
+## Account data and monitoring limits
 
-Use the [public deployment guide](docs/PUBLIC_DEPLOYMENT.md) to run the isolated Compose stack behind a TLS reverse proxy and configure rate limits, monitoring quotas and retention.
+PostgreSQL holds usernames, BCrypt password hashes, roles, and session IDs in `users`. It stores refresh-token digests and expiry in `refresh_tokens`. Accounts own their monitor configurations and workspace data. The browser holds its access token in memory and receives the refresh credential in an HttpOnly cookie.
 
-## Docker
-Build the backend jar first, then run the stack:
-```bash
-cd backend && ./mvnw clean package -DskipTests
-cd ..
-docker compose -f docker/docker-compose.yml up --build
-```
+Starter defaults to **20 saved monitors**, **10 active monitors**, and a **30-second minimum polling interval**. Limits are deployment-configurable. The maximum history query spans **30 days**. Metric and incident-event retention also defaults to **30 days** and is configured separately. See the [low-level design](docs/LLD.md) for storage and retention details.
+
+## Deployment and billing
+
+- [Public deployment](docs/PUBLIC_DEPLOYMENT.md) covers the isolated Compose overlay, host TLS reverse proxy, trusted client IP handoff, egress restrictions, quotas, and retention. Use the [.env example](.env.example) as a configuration reference.
+- [Stripe setup](docs/BILLING.md) covers test-mode credentials, recurring Price IDs, the customer portal, and signed webhook delivery. Start with Stripe test mode.
+
+## Checks
+
+Run backend tests from `backend` with `./mvnw test`. Run `npm ci`, `npm run lint`, `npm test`, and `npm run build` from `frontend`. The [CI workflow](.github/workflows/ci.yml) provisions PostgreSQL for backend tests and checks both Compose configurations.

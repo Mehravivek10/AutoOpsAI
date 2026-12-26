@@ -64,6 +64,7 @@ function App() {
             <Routes>
               <Route path={ROUTES.LANDING} element={<Landing />} />
               <Route path={ROUTES.LOGIN} element={<Login />} />
+              <Route path={ROUTES.REGISTER} element={<Login />} />
               <Route path={ROUTES.DASHBOARD_HUB} element={<ProtectedRoute><MonitoringDashboard onThemeToggle={toggleTheme} /></ProtectedRoute>} />
               <Route path={ROUTES.DEMO} element={<MonitoringDashboard demo onThemeToggle={toggleTheme} />} />
               <Route path={ROUTES.MONITORS} element={<ProtectedRoute><DashboardHub onThemeToggle={toggleTheme} /></ProtectedRoute>} />

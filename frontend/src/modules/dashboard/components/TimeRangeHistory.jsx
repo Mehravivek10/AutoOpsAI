@@ -3,6 +3,7 @@ import { Alert, Box, Button, Card, CardContent, Chip, MenuItem, Skeleton, Stack,
 import { useTheme } from '@mui/material/styles'
 import { CartesianGrid, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis } from 'recharts'
 import ApiClient from '../../../services/api/ApiClient'
+import { chartTimeAxis, chartTimestamp } from '../../../shared/format/chartTime'
 import { metricColor } from '../../../theme/chartColors'
 import useDashboardPolling from '../useDashboardPolling'
 
@@ -11,7 +12,6 @@ const ranges = [
   { label: 'Last 7 days', hours: 168 }, { label: 'Last 30 days', hours: 720 },
 ]
 const hourMs = 3_600_000
-const dateFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 const valueFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 })
 
 export default function TimeRangeHistory({ url, params, unit, autoRefresh = true, refreshVersion = 0 }) {
@@ -54,6 +54,7 @@ export default function TimeRangeHistory({ url, params, unit, autoRefresh = true
   }
 
   const series = current?.series
+  const axisTime = chartTimeAxis(Date.parse(series?.from), Date.parse(series?.to))
   const points = (series?.points ?? []).map((point) => ({ ...point, time: Date.parse(point.at) }))
   const display = (value) => valueFormat.format(value) + (unit ? ' ' + unit : '')
   const count = points.reduce((sum, point) => sum + point.count, 0)
@@ -94,7 +95,7 @@ export default function TimeRangeHistory({ url, params, unit, autoRefresh = true
                 <ScatterChart accessibilityLayer margin={{ left: 0, right: 25, top: 10, bottom: 4 }}>
                   <CartesianGrid vertical={false} stroke={theme.palette.divider} strokeDasharray="4 4" />
                   <XAxis dataKey="time" type="number" domain={[Math.min(Date.parse(series.from), points[0].time), Date.parse(series.to)]}
-                    tickFormatter={(time) => dateFormat.format(time)} minTickGap={30} tick={{ fill: theme.palette.text.secondary, fontSize: 11 }} />
+                    tickFormatter={axisTime} minTickGap={30} tick={{ fill: theme.palette.text.secondary, fontSize: 11 }} />
                   <YAxis dataKey="average" domain={['auto', 'auto']} type="number"
                     tick={{ fill: theme.palette.text.secondary, fontSize: 11 }} />
                   <Tooltip cursor={false} content={({ active, payload }) => {
@@ -102,7 +103,7 @@ export default function TimeRangeHistory({ url, params, unit, autoRefresh = true
                     if (!active || !point) return null
                     return (
                       <Box sx={{ bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 1.5 }}>
-                        <Typography variant="caption">{dateFormat.format(point.time)}</Typography>
+                        <Typography variant="caption">{chartTimestamp(point.time)}</Typography>
                         <Typography variant="body2">Average {display(point.average)}</Typography>
                         <Typography variant="body2">Min {display(point.minimum)} · Max {display(point.maximum)}</Typography>
                         <Typography variant="caption" color="text.secondary">{point.count} samples</Typography>

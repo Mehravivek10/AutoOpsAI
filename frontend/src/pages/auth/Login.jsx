@@ -1,15 +1,23 @@
-import Brand from '../../shared/components/Brand'
-import HomeButton from '../../shared/components/HomeButton'
 import { useState } from 'react'
-import { Alert, Box, Button, Card, CardContent, Container, InputAdornment, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { Alert, Button, IconButton, InputAdornment, TextField } from '@mui/material'
+import { Activity, ArrowLeft, ArrowRight, CircleAlert, Clock3, Eye, EyeOff } from 'lucide-react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { ProductLogo } from '../../modules/observability/ui'
 import { signIn } from '../../services/api/SessionService'
 import ROUTES from '../../routes/RouteConstants'
 import { API_ENDPOINTS } from '../../services/api/ApiEndpoints'
 
-export default function Login() {
-  const { state } = useLocation()
-  const [mode, setMode] = useState(state?.register ? 'register' : 'login')
+const returnPaths = new Set([
+  ROUTES.LIVE_DATA, ROUTES.RESOURCE_ONBOARD, ROUTES.MONITORS, ROUTES.DASHBOARD_HUB, ROUTES.BILLING,
+])
+
+const capabilities = [
+  [Activity, 'Availability and latency', 'Track how your endpoints respond.'],
+  [Clock3, 'API data freshness', 'Catch stale or invalid responses.'],
+  [CircleAlert, 'Incident history', 'Review checks from failure through recovery.'],
+]
+
+function AccountForm({ registration, returnState }) {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [passwordVisible, setPasswordVisible] = useState(false)
@@ -22,79 +30,100 @@ export default function Login() {
     setError('')
     setSubmitting(true)
     try {
-      const endpoint = mode === 'login' ? API_ENDPOINTS.AUTH.LOGIN : API_ENDPOINTS.AUTH.REGISTER
+      const endpoint = registration ? API_ENDPOINTS.AUTH.REGISTER : API_ENDPOINTS.AUTH.LOGIN
       await signIn(endpoint, { username, password })
-      const returnPath = [ROUTES.LIVE_DATA, ROUTES.RESOURCE_ONBOARD, ROUTES.MONITORS, ROUTES.DASHBOARD_HUB, ROUTES.BILLING].includes(state?.returnPath)
-        ? state.returnPath : ROUTES.DASHBOARD_HUB
-      const returnSearch = typeof state?.returnSearch === 'string' && state.returnSearch.startsWith('?')
-        ? state.returnSearch : ''
-      navigate({ pathname: returnPath, search: returnSearch }, { replace: true })
+      const pathname = returnPaths.has(returnState?.returnPath) ? returnState.returnPath : ROUTES.DASHBOARD_HUB
+      const search = typeof returnState?.returnSearch === 'string' && returnState.returnSearch.startsWith('?')
+        ? returnState.returnSearch : ''
+      navigate({ pathname, search }, { replace: true })
     } catch (err) {
-      setError(err.response?.data?.error || 'Authentication failed')
+      setError(err.response?.data?.error || (registration
+        ? 'Could not create your account. Try again.'
+        : 'Could not sign in. Check your credentials and try again.'))
     } finally {
       setSubmitting(false)
     }
   }
 
   return (
-    <Container component="main" maxWidth="lg" sx={{ minHeight: '100vh', py: { xs: 3, sm: 5 } }}>
-      <Stack direction="row" alignItems="center" justifyContent="space-between" mb={{ xs: 4, md: 7 }}>
-        <Brand />
-        <HomeButton />
-      </Stack>
-      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 2.5 }}>
-        <Card variant="outlined" sx={{
-          display: { xs: 'none', md: 'grid' }, alignItems: 'center',
-          bgcolor: 'background.rail',
-        }}>
-          <CardContent sx={{ p: { md: 4, lg: 6 } }}>
-            <Typography variant="h1" component="p" sx={{ fontSize: { md: '2.65rem', lg: '3.4rem' }, mb: 2 }}>
-              See how your services <Box component="span" color="primary.main">are doing.</Box>
-            </Typography>
-            <Typography color="text.secondary" sx={{ maxWidth: 355 }}>
-              Check endpoint health, data freshness and recent incidents from your monitoring workspace.
-            </Typography>
-          </CardContent>
-        </Card>
-        <Card variant="outlined">
-          <CardContent sx={{ p: { xs: 2.5, sm: 4, lg: 5 } }}>
-            <Box component="form" onSubmit={submit} display="flex" flexDirection="column" gap={2.25}>
-              <Typography variant="h2" component="h1">
-                {mode === 'login' ? 'Welcome back' : 'Create account'}
-              </Typography>
-              <ToggleButtonGroup fullWidth exclusive value={mode} aria-label="Account action"
-                onChange={(_, value) => {
-                  if (value) {
-                    setMode(value)
-                    setError('')
-                    setPasswordVisible(false)
-                  }
-                }}
-                sx={{ '& .Mui-selected': { color: 'primary.main', bgcolor: 'action.selected' } }}>
-                <ToggleButton value="login">Sign in</ToggleButton>
-                <ToggleButton value="register">Register</ToggleButton>
-              </ToggleButtonGroup>
-              {error && <Alert severity="error">{error}</Alert>}
-              <TextField label="Username" autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} required />
-              <TextField label="Password" type={passwordVisible ? 'text' : 'password'}
-                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                helperText={mode === 'register' ? 'Use at least 12 characters.' : undefined}
-                value={password} onChange={(event) => setPassword(event.target.value)} required
-                InputProps={{ endAdornment: (
-                  <InputAdornment position="end">
-                    <Button type="button" size="small" aria-label={passwordVisible ? 'Hide password' : 'Show password'}
-                      onClick={() => setPasswordVisible((visible) => !visible)}>
-                      {passwordVisible ? 'Hide' : 'Show'}
-                    </Button>
-                  </InputAdornment>
-                ) }} />
-              <Button type="submit" disabled={submitting} size="large" variant="contained" sx={{ mt: 1 }}>
-                {submitting ? 'Please wait…' : 'Continue'}
-              </Button>
-            </Box>
-          </CardContent>
-        </Card>
-      </Box>
-    </Container>
+    <div className="mx-auto w-full max-w-[24rem]">
+      <h1 className="text-[2rem] font-semibold leading-tight tracking-[-0.045em] sm:text-[2.4rem]">
+        {registration ? 'Create your account' : 'Sign in'}
+      </h1>
+      <p className="mt-2! text-sm leading-relaxed text-muted">
+        {registration ? 'Set up your monitoring workspace.' : 'Access your monitors and incident history.'}
+      </p>
+      <form className="mt-8 grid gap-5" onSubmit={submit} aria-busy={submitting}>
+        {error && <Alert severity="error">{error}</Alert>}
+        <TextField label="Username" autoComplete="username" value={username}
+          onChange={(event) => setUsername(event.target.value)} required fullWidth
+          inputProps={{ maxLength: 150, spellCheck: false, autoCapitalize: 'none' }}
+          sx={{ '& .MuiInputBase-root': { minHeight: 48 } }} />
+        <TextField label="Password" type={passwordVisible ? 'text' : 'password'}
+          autoComplete={registration ? 'new-password' : 'current-password'}
+          helperText={registration ? 'Use at least 12 characters.' : undefined}
+          value={password} onChange={(event) => setPassword(event.target.value)} required fullWidth
+          inputProps={{ minLength: registration ? 12 : undefined, maxLength: 72 }}
+          sx={{ '& .MuiInputBase-root': { minHeight: 48 } }}
+          InputProps={{ endAdornment: (
+            <InputAdornment position="end">
+              <IconButton type="button" edge="end" size="small" aria-label={passwordVisible ? 'Hide password' : 'Show password'}
+                onClick={() => setPasswordVisible((visible) => !visible)}>
+                {passwordVisible ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+              </IconButton>
+            </InputAdornment>
+          ) }} />
+        <Button type="submit" variant="contained" fullWidth disabled={submitting}
+          endIcon={!submitting && <ArrowRight size={16} aria-hidden="true" />} sx={{ minHeight: 48 }}>
+          {submitting
+            ? (registration ? 'Creating account…' : 'Signing in…')
+            : (registration ? 'Create account' : 'Sign in')}
+        </Button>
+      </form>
+      <p className="mt-6! border-t border-edge pt-5 text-sm text-muted">
+        {registration ? 'Already have an account?' : 'New to AutoOpsAI?'}{' '}
+        <Link to={registration ? ROUTES.LOGIN : ROUTES.REGISTER} state={{ ...returnState, register: false }}
+          className="font-semibold text-ink! underline! underline-offset-4">
+          {registration ? 'Sign in' : 'Create an account'}
+        </Link>
+      </p>
+    </div>
+  )
+}
+
+export default function Login() {
+  const { pathname, state } = useLocation()
+  const registration = pathname === ROUTES.REGISTER || state?.register === true
+
+  return (
+    <div className="ops-ui grid min-h-dvh grid-rows-[auto_1fr]">
+      <header className="border-b border-edge">
+        <div className="mx-auto flex min-h-16 max-w-[1440px] items-center justify-between gap-3 px-5 sm:px-8">
+          <ProductLogo />
+          <Link to={ROUTES.HOME} className="inline-flex items-center gap-2 text-sm text-muted! hover:text-ink!">
+            <ArrowLeft size={15} aria-hidden="true" /> Back to home
+          </Link>
+        </div>
+      </header>
+      <main className="mx-auto grid w-full max-w-[1440px] lg:grid-cols-[1fr_0.9fr]">
+        <section aria-label={registration ? 'Create your account' : 'Sign in'} className="grid items-center px-5 py-12 sm:px-8 lg:py-20">
+          <AccountForm key={registration ? 'register' : 'login'} registration={registration} returnState={state} />
+        </section>
+        <aside className="ops-preview relative isolate hidden overflow-hidden border-l border-edge px-10 py-14 lg:grid lg:items-center xl:px-16">
+          <div aria-hidden="true" className="ops-grid-background pointer-events-none absolute inset-0 -z-10" />
+          <div className="mx-auto w-full max-w-[26rem]">
+            <h2 className="max-w-[15ch] text-[2.6rem] leading-[1.08] font-semibold tracking-[-0.05em]">Know when a critical API fails.</h2>
+            <ul aria-label="Monitoring capabilities" className="mt-8! divide-y divide-edge rounded-xl border border-edge bg-canvas">
+              {capabilities.map(([Icon, title, detail]) => (
+                <li key={title} className="flex gap-4 px-5 py-4">
+                  <Icon size={18} aria-hidden="true" className="mt-0.5 shrink-0 text-muted" />
+                  <div><p className="text-sm font-semibold">{title}</p><p className="text-xs text-muted">{detail}</p></div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </aside>
+      </main>
+    </div>
   )
 }

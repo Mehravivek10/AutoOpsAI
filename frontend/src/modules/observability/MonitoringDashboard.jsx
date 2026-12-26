@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity, ArrowRight, Bell, ChevronDown, CircleAlert, Clock3, Database, FileText, LayoutDashboard,
   LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, Sun, X,
@@ -81,12 +81,12 @@ function Sidebar({ demo, collapsed, onCollapse, section, onSection, username, mo
   )
 }
 
-function Summary({ data, demo, light, range }) {
+function Summary({ data, demo, range }) {
   const items = [
-    ['Overall uptime', data?.summary.uptime, '%', data?.telemetry.map((point) => point.errorRate == null ? null : 100 - point.errorRate), demo ? '+0.02 pp' : range + ' window', 'var(--ops-chart-volume)'],
-    ['Avg response time', data?.summary.averageLatency, ' ms', data?.telemetry.map((point) => point.mean), demo ? '−18 ms' : range + ' window', 'var(--ops-chart-latency)'],
-    ['Active incidents', data?.summary.incidents, '', [], demo ? '1 open' : 'Current'],
-    [demo ? 'Total requests/min' : 'Checks/min', data?.summary.checksPerMinute, '', data?.telemetry.map((point) => point.checks), demo ? '+6.2%' : range + ' window', 'var(--ops-chart-volume)'],
+    ['Overall uptime', data?.summary.uptime, '%', data?.telemetry.map((point) => point.errorRate == null ? null : 100 - point.errorRate), range + ' window', 'var(--ops-chart-volume)'],
+    ['Avg response time', data?.summary.averageLatency, ' ms', data?.telemetry.map((point) => point.mean), range + ' window', 'var(--ops-chart-latency)'],
+    ['Active incidents', data?.summary.incidents, '', [], 'Current'],
+    [demo ? 'Avg requests/min' : 'Checks/min', data?.summary.checksPerMinute, '', data?.telemetry.map((point) => point.checks), range + ' window', 'var(--ops-chart-volume)'],
   ]
   return (
     <section aria-label="Monitoring summary" className="grid grid-cols-2 gap-2.5 xl:grid-cols-4">
@@ -95,7 +95,7 @@ function Summary({ data, demo, light, range }) {
           <p className="text-xs font-medium text-muted">{name}</p>
           <div className="my-2 flex min-w-0 items-end justify-between gap-2">
             <p className={`${monoClass} text-lg leading-none font-semibold tracking-tight sm:text-2xl`}>{typeof value === 'number' ? number.format(value) + suffix : '—'}</p>
-            {light && <span className="hidden xl:block"><Sparkline values={series || []} color={color} /></span>}
+            {series?.length > 0 && <span className="hidden xl:block"><Sparkline values={series} color={color} /></span>}
           </div>
           <span className={`${monoClass} inline-flex rounded-sm border border-solid border-edge px-1.5 py-0.5 text-[10px] text-muted`}>{delta}</span>
         </article>
@@ -104,18 +104,16 @@ function Summary({ data, demo, light, range }) {
   )
 }
 
-function EndpointsTable({ endpoints, filter, setFilter, query, setQuery, searchRef, demo, light }) {
+function EndpointsTable({ endpoints, filter, setFilter, query, setQuery, searchRef, demo }) {
   const search = query.trim().toLowerCase()
   const rows = endpoints.filter((item) => (filter === 'all' || item.status === filter)
     && [item.name, item.url, item.region].some((value) => value?.toLowerCase().includes(search)))
-  const headers = light
-    ? ['Service / endpoint', 'SSL expiry', 'Response time', 'Health', '24h uptime']
-    : ['Status', 'Endpoint', 'Method', 'Region', 'Last check', 'Latency', '24h uptime']
+  const headers = ['Service / endpoint', 'Health', 'Method', 'Region', 'Last check', 'SSL expiry', 'Response time', '24h uptime']
   const td = 'border-t border-solid border-edge px-3 py-2.5 align-middle'
   return (
     <section className={panelClass} aria-labelledby="endpoint-title">
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-3 sm:px-4">
-        <h2 id="endpoint-title" className="text-sm font-semibold sm:text-base">{light ? 'Service health matrix' : 'Monitored endpoints'}</h2>
+        <h2 id="endpoint-title" className="text-sm font-semibold sm:text-base">Monitored endpoints</h2>
         <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
           <div className="flex items-center gap-0.5" aria-label="Filter by status">
             {filters.map(([value, label]) => (
@@ -131,7 +129,7 @@ function EndpointsTable({ endpoints, filter, setFilter, query, setQuery, searchR
         </div>
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[620px] border-collapse text-left text-xs">
+        <table className="w-full min-w-[850px] border-collapse text-left text-xs">
           <thead className="bg-rail text-muted">
             <tr>{headers.map((name) => <th scope="col" key={name} className="border-t border-solid border-edge px-3 py-2.5 text-[11px] font-semibold whitespace-nowrap">{name}</th>)}</tr>
           </thead>
@@ -146,24 +144,14 @@ function EndpointsTable({ endpoints, filter, setFilter, query, setQuery, searchR
               const percent = item.uptime == null ? '—' : `${number.format(item.uptime)}%`
               return (
                 <tr key={item.id} className="hover:bg-rail">
-                  {light ? <>
-                    <th scope="row" className={`${td} font-normal`}>{endpoint}</th>
-                    <td className={`${td} ${monoClass}`}>{item.sslDays == null ? '—' : `${item.sslDays} days`}</td>
-                    <td className={`${td} ${monoClass}`}>
-                      <div className="flex min-w-36 items-center gap-2"><span className="min-w-[63px]">{latency}</span>
-                        {item.latency != null && <span aria-hidden="true" className="block h-1.5 w-14 rounded-full bg-edge">
-                          <span className="block h-1.5 rounded-full bg-ink" style={{ width: Math.min(100, Math.round(item.latency / 5)) + '%' }} />
-                        </span>}</div>
-                    </td>
-                    <td className={td}>{status}</td><td className={`${td} ${monoClass}`}>{percent}</td>
-                  </> : <>
-                    <td className={td}>{status}</td>
-                    <th scope="row" className={`${td} font-normal`}>{endpoint}</th>
-                    <td className={`${td} ${monoClass}`}>{item.method}</td>
-                    <td className={`${td} ${monoClass} whitespace-nowrap`}>{item.region || '—'}</td>
-                    <td className={`${td} ${monoClass} whitespace-nowrap text-muted`}>{timeLabel(item.checked)}</td>
-                    <td className={`${td} ${monoClass} whitespace-nowrap`}>{latency}</td><td className={`${td} ${monoClass}`}>{percent}</td>
-                  </>}
+                  <th scope="row" className={`${td} font-normal`}>{endpoint}</th>
+                  <td className={td}>{status}</td>
+                  <td className={`${td} ${monoClass}`}>{item.method || '—'}</td>
+                  <td className={`${td} ${monoClass} whitespace-nowrap`}>{item.region || '—'}</td>
+                  <td className={`${td} ${monoClass} whitespace-nowrap text-muted`}>{timeLabel(item.checked)}</td>
+                  <td className={`${td} ${monoClass} whitespace-nowrap`}>{item.sslDays == null ? '—' : `${item.sslDays} days`}</td>
+                  <td className={`${td} ${monoClass} whitespace-nowrap`}>{latency}</td>
+                  <td className={`${td} ${monoClass} whitespace-nowrap`}>{percent}</td>
                 </tr>
               )
             })}
@@ -188,13 +176,15 @@ export default function MonitoringDashboard({ demo = false, onThemeToggle }) {
     setSearchParams(view === 'Overview' ? {} : { view }, { replace: true })
   }, [setSearchParams])
   const [range, setRange] = useState('24h')
+  const [telemetryMetric, setTelemetryMetric] = useState('throughput')
   const [enabled, setEnabled] = useState(true)
   const [environment, setEnvironment] = useState('Production')
   const [collapsed, setCollapsed] = useState(false)
   const [mobile, setMobile] = useState(false)
   const [filter, setFilter] = useState('all')
   const [query, setQuery] = useState('')
-  const [now, setNow] = useState(Date.now)
+  const [demoStartedAt] = useState(Date.now)
+  const [now, setNow] = useState(demoStartedAt)
   const [remote, setRemote] = useState(null)
   const [error, setError] = useState('')
   const searchRef = useRef(null)
@@ -239,7 +229,9 @@ export default function MonitoringDashboard({ demo = false, onThemeToggle }) {
     }
   }, [demo, range])
   useDashboardPolling(load, enabled, 0)
-  const data = demo ? demoOverview(range, environment, now) : remote?.range === range ? remote.data : null
+  const simulated = useMemo(() => demo ? demoOverview(range, environment, now, demoStartedAt) : null,
+    [demo, range, environment, now, demoStartedAt])
+  const data = demo ? simulated : remote?.range === range ? remote.data : null
   const endpoints = data?.endpoints ?? []
   const checked = [...endpoints].filter((item) => item.checked).sort((a, b) => Date.parse(b.checked) - Date.parse(a.checked))
 
@@ -273,7 +265,7 @@ export default function MonitoringDashboard({ demo = false, onThemeToggle }) {
             <button type="button" className="ops-button min-h-9! px-2.5!" aria-label={light ? 'Switch to dark mode' : 'Switch to light mode'} onClick={onThemeToggle}>
               {light ? <Moon size={15} /> : <Sun size={15} />}
             </button>
-            <Link to={ROUTES.RESOURCE_ONBOARD} className="ops-button ops-button-primary min-h-9! px-2.5!"><Plus size={15} aria-hidden="true" />{light ? 'Add Check' : 'New Monitor'}</Link>
+            <Link to={ROUTES.RESOURCE_ONBOARD} className="ops-button ops-button-primary min-h-9! px-2.5!"><Plus size={15} aria-hidden="true" />New Monitor</Link>
           </div>
         </header>
 
@@ -289,14 +281,18 @@ export default function MonitoringDashboard({ demo = false, onThemeToggle }) {
           {error && <p role="alert" className={`${panelClass} p-3 text-sm`}>{error}</p>}
           {!demo && !data && !error && <p role="status" className="text-sm text-muted">Loading workspace telemetry…</p>}
           {section === 'Overview' && <>
-            <Summary data={data} demo={demo} light={light} range={range} />
+            <Summary data={data} demo={demo} range={range} />
             <div className="grid min-w-0 gap-3 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-              <TelemetryChart data={data?.telemetry || []} range={range} light={light} demo={demo} />
-              {light ? <IncidentFeed endpoints={endpoints} /> : <UptimeHistory days={data?.uptime || []} now={data?.to || now} />}
+              <TelemetryChart data={data?.telemetry || []} range={range} windowEnd={data?.to || now}
+                metric={telemetryMetric} onMetricChange={setTelemetryMetric} demo={demo} />
+              <div className="grid min-w-0 content-start gap-3">
+                <IncidentFeed endpoints={endpoints} />
+                <UptimeHistory days={data?.uptime || []} now={data?.to || now} />
+              </div>
             </div>
           </>}
           {showTable && <EndpointsTable endpoints={endpoints} filter={filter} setFilter={setFilter}
-            query={query} setQuery={setQuery} searchRef={searchRef} demo={demo} light={light} />}
+            query={query} setQuery={setQuery} searchRef={searchRef} demo={demo} />}
           {section === 'Monitors' && !demo && <Link to={ROUTES.MONITORS} className="ops-button justify-self-start">Manage monitor settings <ArrowRight size={14} /></Link>}
           {['Incidents', 'Alerts'].includes(section) && <>
             <IncidentFeed endpoints={endpoints} />

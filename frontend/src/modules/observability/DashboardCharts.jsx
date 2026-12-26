@@ -1,10 +1,12 @@
 import {
   Area, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts'
+import { chartTimeAxis, chartTimestamp } from '../../shared/format/chartTime'
+import { ranges } from './overviewData'
 import { UptimeBars, StatusDot } from './ui'
 import { monoClass, panelClass, statusLabels } from './display'
 
-const tickTime = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' })
+const compactCount = new Intl.NumberFormat(undefined, { notation: 'compact' })
 const tickDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })
 
 export function Sparkline({ values, color }) {
@@ -16,10 +18,15 @@ export function Sparkline({ values, color }) {
   return <svg aria-hidden="true" viewBox="0 0 80 24" className="h-6 w-18 shrink-0"><polyline points={points} fill="none" stroke={color} strokeWidth="1.5" /></svg>
 }
 
-export function TelemetryChart({ data, range, light, demo }) {
-  const timeLabel = ['15m', '1h', '24h'].includes(range) ? tickTime : tickDate
-  const normalized = data.map((point) => ({ ...point, at: new Date(point.at).getTime() }))
-  const series = light
+export function TelemetryChart({ data, range, windowEnd, metric, onMetricChange, demo }) {
+  const throughput = metric === 'throughput'
+  const rangeMs = ranges.find(([label]) => label === range)[1] * 60_000
+  const to = new Date(windowEnd).getTime()
+  const from = to - rangeMs
+  const timeLabel = chartTimeAxis(from, to)
+  // The first server bucket can begin before the requested window and contain only in-window samples.
+  const normalized = data.map((point) => ({ ...point, at: Math.max(from, Date.parse(point.at)) }))
+  const series = throughput
     ? [
       { key: 'checks', label: demo ? 'API throughput' : 'Check throughput', axis: 'left', color: 'var(--ops-chart-volume)' },
       { key: 'errorRate', label: 'Error rate', axis: 'right', color: 'var(--ops-chart-errors)', dash: '5 4' },
@@ -34,30 +41,36 @@ export function TelemetryChart({ data, range, light, demo }) {
     <section className={`${panelClass} p-4 sm:p-5`}>
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div className="grid gap-1">
-          <h2 className="text-sm font-semibold sm:text-base">{light ? (demo ? 'API throughput & error rate' : 'Check throughput & error rate') : 'Response latency'}</h2>
-          <p className="text-xs text-muted">{light ? 'Volume and failed checks by time bucket' : 'Probe latency percentiles in milliseconds'}</p>
+          <h2 className="text-sm font-semibold sm:text-base">{throughput ? (demo ? 'API throughput & error rate' : 'Check throughput & error rate') : 'Response latency'}</h2>
+          <p className="text-xs text-muted">{throughput ? 'Volume and error rate per time bucket' : 'Probe latency percentiles in milliseconds'}</p>
         </div>
-        <ul className={`${monoClass} flex flex-wrap gap-3 text-[10px] text-muted`}>
+        <div className="flex flex-wrap gap-1" role="group" aria-label="Telemetry view">
+          {[['throughput', 'Throughput'], ['latency', 'Latency']].map(([key, label]) => (
+            <button key={key} type="button" aria-pressed={metric === key} onClick={() => onMetricChange(key)}
+              className={`ops-button min-h-8! px-2.5! py-1! ${key === metric ? 'ops-active' : ''}`}>{label}</button>
+          ))}
+        </div>
+      </div>
+      <ul className={`${monoClass} mb-2! flex flex-wrap gap-3 text-[10px] text-muted`}>
           {series.map(({ key, label, color, dash }) => <li key={key} className="flex items-center gap-1.5">
             <svg aria-hidden="true" width="18" height="8">
               <line x1="0" y1="4" x2="18" y2="4" stroke={color} strokeDasharray={dash} strokeWidth="2" />
             </svg>
             {label}
           </li>)}
-        </ul>
-      </div>
+      </ul>
       {data.length ? (
         <div className="h-[257px] min-w-0">
           <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-            <ComposedChart aria-label={light ? 'Throughput and error rate over time' : 'Response latency percentiles over time'}
-              data={normalized} margin={{ left: -10, right: light ? -16 : 13, top: 10, bottom: 2 }} accessibilityLayer>
+            <ComposedChart aria-label={throughput ? 'Throughput and error rate over time' : 'Response latency percentiles over time'}
+              data={normalized} margin={{ left: -10, right: throughput ? -16 : 13, top: 10, bottom: 2 }} accessibilityLayer>
               <CartesianGrid vertical={false} stroke="var(--ops-edge)" />
-              <XAxis dataKey="at" type="number" domain={['dataMin', 'dataMax']} tickFormatter={(value) => timeLabel.format(value)}
+              <XAxis dataKey="at" type="number" domain={[from, to]} allowDataOverflow tickFormatter={timeLabel}
                 tick={{ fill: 'var(--ops-muted)', fontSize: 10 }} tickLine={false} axisLine={{ stroke: 'var(--ops-edge)' }} minTickGap={20} />
-              <YAxis yAxisId="left" tickLine={false} axisLine={false} tick={{ fill: 'var(--ops-muted)', fontSize: 10 }} />
-              {light && <YAxis yAxisId="right" orientation="right" tickLine={false} axisLine={false}
+              <YAxis yAxisId="left" tickFormatter={throughput ? compactCount.format : undefined} tickLine={false} axisLine={false} tick={{ fill: 'var(--ops-muted)', fontSize: 10 }} />
+              {throughput && <YAxis yAxisId="right" orientation="right" tickLine={false} axisLine={false}
                 tickFormatter={(value) => value + '%'} tick={{ fill: 'var(--ops-muted)', fontSize: 10 }} />}
-              <Tooltip labelFormatter={(value) => timeLabel.format(value)} wrapperStyle={{ outline: 'none' }}
+              <Tooltip labelFormatter={chartTimestamp} wrapperStyle={{ outline: 'none' }}
                 contentStyle={{ background: 'var(--ops-panel)', border: '1px solid var(--ops-edge)', borderRadius: 6, color: 'var(--ops-ink)', fontSize: 12 }}
                 itemStyle={{ color: 'var(--ops-ink)' }} />
               {series.map(({ key, label, color, dash, axis }) => key === 'checks' ? (

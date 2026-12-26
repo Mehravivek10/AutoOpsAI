@@ -1,25 +1,54 @@
 # AutoOpsAI high-level design
 
-[Download the current project HLD PNG](architecture/AutoOpsAI-HLD-current.png) · [Project guide](PROJECT_GUIDE.md)
+[Download the HLD PNG](architecture/AutoOpsAI-HLD-current.png) · [Low-level design](LLD.md) · [Payment architecture](PAYMENT_ARCHITECTURE.md)
 
-AutoOpsAI monitors public websites and APIs. It combines endpoint availability and response time with API source freshness, field validation, and an incident timeline.
+![AutoOpsAI high-level architecture](architecture/AutoOpsAI-HLD-current.png)
 
-## System boundaries
+## Scope and system context
 
-| Layer | Responsibility |
+AutoOpsAI is an account-scoped website and API monitoring application. A user can onboard a public endpoint, explore recorded checks, and inspect availability or data-quality failures. The product treats a successful HTTP response and a passing feed check as separate signals. This design describes the implemented application on `feature/code-changes`, including the dashboard time-window and account-screen changes.
+
+| Actor or dependency | Role |
 | --- | --- |
-| React frontend | Landing page, sign-in, integration setup, workspace overview, live catalog, and subscription controls. |
-| HTTPS ingress | The host reverse proxy terminates TLS. Nginx serves the React build and proxies API and WebSocket traffic. |
-| Spring Boot | Handles authentication, resource ownership, scheduled monitoring, time-range history, and billing orchestration. |
-| PostgreSQL | Stores users, refresh-session records, workspace monitors, metrics, incidents, public catalog samples, and billing account state. |
-| Outbound egress | The public Compose topology exposes probes through Squid. Probe destination checks and time and size limits constrain user-supplied URLs. |
-| External integrations | Built-in providers include Open-Meteo, USGS, GitHub, and World Bank. Eligible public websites and JSON APIs can also be monitored. |
-| Stripe | Supplies recurring prices, hosted Checkout, and the customer portal. It sends signed subscription events back to the app. |
+| Workspace user | Registers, configures monitors and feed checks, and investigates incidents. |
+| Operator | Configures ingress, secrets, limits, retention, backups, and optional billing. |
+| Public providers and user-supplied endpoints | Supply monitored HTTP responses. Open-Meteo, USGS, GitHub, and World Bank have built-in presets. |
+| Stripe | Hosts Checkout and the customer portal, sends signed events, and supplies subscription state. |
 
-## Main flows
+## Components and responsibilities
 
-1. **Set up and monitor.** The user chooses an integration or enters a public URL. The backend verifies ownership and quota, validates the target and checks, and starts collection after the resource transaction commits.
-2. **Explore telemetry.** The workspace presents account-owned endpoints and checks. The shared live catalog is collected independently and available to signed-in users.
-3. **Subscribe.** AutoOpsAI creates a hosted Stripe session for the signed-in account. Signed Stripe events trigger reconciliation against current subscription state before monitor quotas change. [Payment architecture](PAYMENT_ARCHITECTURE.md)
+| Component | Responsibility |
+| --- | --- |
+| React SPA | Landing page and simulated demo, sign-in and registration, workspace overview, monitor details, shared catalog, and billing. The chart selection is independent of the light or dark theme. |
+| Host TLS proxy and Nginx | The host proxy terminates public HTTPS. Nginx serves the SPA and forwards same-origin `/api` and `/ws` to Spring Boot. |
+| Spring Boot API | Authenticates sessions, enforces resource ownership and quotas, exposes read APIs, handles Stripe events, and schedules background work. |
+| Monitoring and catalog | Resource collectors poll account-owned URLs. A separate catalog job polls configured public providers once for the whole installation. |
+| PostgreSQL | Stores users, refresh records, monitors, metric samples, schema snapshots, feed check state and transitions, shared catalog history, and mapped billing entitlements. |
+| Squid | In public Compose, mediates backend outbound traffic to eligible external endpoints. The Stripe client inherits the configured monitor proxy by default. |
 
-The project uses a modular Spring Boot application with a single scheduler instance and PostgreSQL. Production deployment is separately configured. Stripe Checkout requires account-specific credentials, prices, and webhook setup. [Public deployment guide](PUBLIC_DEPLOYMENT.md) · [Stripe setup guide](BILLING.md)
+## Request and background flows
+
+1. **Member access.** The SPA signs in or registers through the API. An access token authorizes requests. An HttpOnly refresh cookie can restore the session after reload.
+2. **Monitor onboarding.** The API validates the destination and check configuration, locks the account while it checks capacity, and persists the monitor. Background generation and collector reconciliation follow the committed write.
+3. **Probe and retain evidence.** Collectors measure HTTP availability, latency, API field values, and optional source-freshness and field rules. PostgreSQL records samples and feed incident transitions. A scheduled job prunes expired telemetry and events.
+4. **Read the workspace.** The browser requests an explicit range. The API filters raw observations by account and time window, then returns numerical aggregates. The local demo independently aggregates a shared simulated timeline. Current incident status, per-endpoint 24-hour uptime, and the 30-day uptime panel have their own time scopes.
+5. **Apply a subscription.** The browser follows a hosted Stripe URL. A signed event prompts the backend to fetch current subscription state, update the local entitlement, and reconcile monitoring capacity. [Payment HLD and LLD](PAYMENT_ARCHITECTURE.md)
+
+## Deployment and trust boundaries
+
+- **Public ingress.** The public Compose overlay publishes the frontend on a loopback port behind the host TLS proxy. The backend and database have no published ports. Set the public HTTPS origin, secure cookie settings, and secrets through deployment configuration. [Public deployment runbook](PUBLIC_DEPLOYMENT.md)
+- **Account boundary.** Spring Security checks the session on protected REST requests. Services scope data access to the authenticated account. STOMP uses its own authorization checks. The live catalog is shared across signed-in users.
+- **Outbound boundary.** Monitor URLs are subject to destination validation, a deployment allowlist when configured, and bounded requests. Squid handles network-level restrictions in the public stack. Provider behavior and availability are external dependencies.
+- **Operational boundary.** Run one backend instance with the shipped topology. Collector ownership, dashboard progress, and the STOMP broker are process-local. A distributed scheduler and broker would need explicit ownership and delivery guarantees.
+
+## Design decisions and limits
+
+| Decision | Consequence |
+| --- | --- |
+| One application with internal modules | A small deployment has fewer moving parts. API traffic, collectors, and background jobs share backend capacity. |
+| PostgreSQL for transactional state and time series | Indexed sample storage and SQL buckets use the existing database. Historical requests are bounded and old telemetry is pruned. |
+| Polling for chart reads plus STOMP for progress | Charts can recover from missed live messages by reading the database. The broker is in-process and does not replay a durable event log. |
+| Hosted billing and local entitlements | Stripe handles payment entry. AutoOpsAI stores subscription linkage and applies monitoring limits after server-side reconciliation. |
+| Explicit feed checks | The operator configures which timestamps and fields matter. Failed checks provide evidence for investigation. Alert-rule storage exists, while notification delivery and automated remediation are outside this implementation. |
+
+For query and retention behavior, see the [LLD](LLD.md). For a guided monitoring demo, see the [controlled feed walkthrough](FEED_CHECK_DEMO.md).
