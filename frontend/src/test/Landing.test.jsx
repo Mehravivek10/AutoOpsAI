@@ -13,7 +13,7 @@ describe('Landing', () => {
   })
   it('renders the primary product actions', () => {
     render(<ThemeProvider theme={theme}><MemoryRouter><Landing /></MemoryRouter></ThemeProvider>)
-    expect(screen.getByText(/Monitor resources/i)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Monitor your critical APIs.' })).toBeInTheDocument()
   })
   it('links back to the workspace for a signed-in visitor', () => {
     useAuthStore.setState({ session: { accessToken: 'test', username: 'test' }, initialized: true })

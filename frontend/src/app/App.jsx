@@ -36,9 +36,9 @@ const themePreferenceKey = 'autoops-color-mode'
 
 function savedMode() {
   try {
-    return localStorage.getItem(themePreferenceKey) === 'light' ? 'light' : 'dark'
+    return localStorage.getItem(themePreferenceKey) === 'dark' ? 'dark' : 'light'
   } catch {
-    return 'dark'
+    return 'light'
   }
 }
 

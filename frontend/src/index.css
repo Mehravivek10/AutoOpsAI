@@ -3,10 +3,11 @@
 @import 'tailwindcss/utilities.css' layer(utilities);
 
 @theme inline {
-  --font-sans: Inter, system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', monospace;
+  --font-sans: var(--ops-font-sans);
+  --font-mono: var(--ops-font-mono);
   --color-canvas: var(--ops-canvas);
   --color-panel: var(--ops-panel);
+  --color-rail: var(--ops-rail);
   --color-edge: var(--ops-edge);
   --color-ink: var(--ops-ink);
   --color-muted: var(--ops-muted);
@@ -18,9 +19,8 @@
 }
 
 :root {
-  background: #09090b;
-  color: #fafafa;
-  color-scheme: dark;
+  background: var(--ops-canvas, #fff);
+  color: var(--ops-ink, #09090b);
   font-family: Inter, system-ui, sans-serif;
   font-synthesis: none;
   -webkit-font-smoothing: antialiased;
@@ -31,34 +31,9 @@ body { margin: 0; }
 #root { min-height: 100vh; }
 
 .ops-ui {
-  --ops-canvas: #09090b;
-  --ops-panel: #121215;
-  --ops-edge: #27272a;
-  --ops-ink: #fafafa;
-  --ops-muted: #a1a1aa;
-  --ops-action: #fff;
-  --ops-action-ink: #09090b;
-  --ops-up: #22c55e;
-  --ops-warn: #f59e0b;
-  --ops-down: #ef4444;
   background: var(--ops-canvas);
   color: var(--ops-ink);
-  color-scheme: dark;
   line-height: 1.5;
-}
-
-.ops-ui[data-mode='light'] {
-  --ops-canvas: #fff;
-  --ops-panel: #f8fafc;
-  --ops-edge: #e4e4e7;
-  --ops-ink: #09090b;
-  --ops-muted: #52525b;
-  --ops-action: #09090b;
-  --ops-action-ink: #fff;
-  --ops-up: #16a34a;
-  --ops-warn: #d97706;
-  --ops-down: #dc2626;
-  color-scheme: light;
 }
 
 @layer base {
@@ -73,15 +48,21 @@ body { margin: 0; }
   .ops-ui [hidden] { display: none !important; }
 }
 
+.ops-preview {
+  color: var(--ops-ink);
+  background-color: var(--ops-panel);
+}
+
 .ops-grid-background {
-  background-image: linear-gradient(#27272a55 1px, transparent 1px), linear-gradient(90deg, #27272a55 1px, transparent 1px);
-  background-size: 40px 40px;
-  mask-image: linear-gradient(to bottom, transparent, #000 14%, #000 66%, transparent);
+  background-image: linear-gradient(var(--ops-edge) 1px, transparent 1px),
+    linear-gradient(90deg, var(--ops-edge) 1px, transparent 1px);
+  background-size: 32px 32px;
+  mask-image: radial-gradient(ellipse at 76% 45%, #000 5%, transparent 66%);
 }
 
 .ops-button {
   display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
-  min-height: 40px; padding: .5rem .875rem; border: 1px solid var(--ops-edge);
+  min-height: 40px; padding: .5rem .875rem; border: 1px solid var(--ops-control-edge);
   border-radius: .45rem; background: var(--ops-panel); color: var(--ops-ink);
   font-size: .8125rem; font-weight: 600; white-space: nowrap; transition: opacity 150ms, border-color 150ms;
 }
@@ -89,7 +70,7 @@ body { margin: 0; }
 .ops-ui .ops-button:hover { opacity: .84; border-color: var(--ops-muted); }
 .ops-ui .ops-button:disabled { opacity: .45; }
 .ops-ui .ops-control {
-  min-height: 36px; border: 1px solid var(--ops-edge); border-radius: .4rem;
+  min-height: 36px; border: 1px solid var(--ops-control-edge); border-radius: .4rem;
   padding: .35rem .6rem; background: var(--ops-canvas);
 }
 .ops-ui .ops-active { background: var(--ops-action); color: var(--ops-action-ink); border-color: var(--ops-action); }

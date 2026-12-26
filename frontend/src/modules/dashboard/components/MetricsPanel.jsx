@@ -7,6 +7,7 @@ import { Area, AreaChart, CartesianGrid, ReferenceDot, ResponsiveContainer, Tool
 import ApiClient from '../../../services/api/ApiClient'
 import { API_ENDPOINTS } from '../../../services/api/ApiEndpoints'
 import TimeRangeHistory from './TimeRangeHistory'
+import { metricColor } from '../../../theme/chartColors'
 import useDashboardPolling from '../useDashboardPolling'
 
 const unitByType = { AVAILABILITY: '%', ERROR_RATE: '%', LATENCY: 'ms', RESPONSE_TIME: 'ms' }
@@ -70,6 +71,7 @@ export default function MetricsPanel({ resource, samples, autoRefresh, refreshVe
     return metrics.has('AVAILABILITY') ? 'AVAILABILITY' : metrics.keys().next().value
   }, [metrics, requestedType])
   const mode = metrics.get(type)
+  const color = metricColor(theme.palette.chart, type)
   const requestKey = type + ':' + limit
   const activeSeries = series?.key === requestKey ? series : null
 
@@ -152,8 +154,8 @@ export default function MetricsPanel({ resource, samples, autoRefresh, refreshVe
                     }}>
                     <defs>
                       <linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor={theme.palette.primary.main} stopOpacity={0.34} />
-                        <stop offset="100%" stopColor={theme.palette.primary.main} stopOpacity={0.02} />
+                        <stop offset="0%" stopColor={color} stopOpacity={0.18} />
+                        <stop offset="100%" stopColor={color} stopOpacity={0.02} />
                       </linearGradient>
                     </defs>
                     <CartesianGrid stroke={theme.palette.divider} strokeDasharray="4 4" vertical={false} />
@@ -179,11 +181,11 @@ export default function MetricsPanel({ resource, samples, autoRefresh, refreshVe
                       }}
                     />
                     <Area
-                      type="linear" dataKey="value" stroke={theme.palette.primary.main} strokeWidth={2.5}
+                      type="linear" dataKey="value" stroke={color} strokeWidth={2.5}
                       fill={'url(#' + gradient + ')'} isAnimationActive={false} dot={false}
                     />
                     <ReferenceDot x={selectedPoint.time} y={selectedPoint.value} r={5}
-                      fill={theme.palette.primary.main} stroke={theme.palette.background.paper} strokeWidth={2} />
+                      fill={color} stroke={theme.palette.background.paper} strokeWidth={2} />
                   </AreaChart>
                 </ResponsiveContainer>
               </Box>

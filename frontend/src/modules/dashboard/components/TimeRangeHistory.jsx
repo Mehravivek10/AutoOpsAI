@@ -3,6 +3,7 @@ import { Alert, Box, Button, Card, CardContent, Chip, MenuItem, Skeleton, Stack,
 import { useTheme } from '@mui/material/styles'
 import { CartesianGrid, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis } from 'recharts'
 import ApiClient from '../../../services/api/ApiClient'
+import { metricColor } from '../../../theme/chartColors'
 import useDashboardPolling from '../useDashboardPolling'
 
 const ranges = [
@@ -108,7 +109,7 @@ export default function TimeRangeHistory({ url, params, unit, autoRefresh = true
                       </Box>
                     )
                   }} />
-                  <Scatter data={points} fill={theme.palette.primary.main} isAnimationActive={false} />
+                  <Scatter data={points} fill={metricColor(theme.palette.chart, params?.metricType)} isAnimationActive={false} />
                 </ScatterChart>
               </ResponsiveContainer>
             </Box>

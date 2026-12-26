@@ -1,15 +1,37 @@
-import { alpha, createTheme } from '@mui/material/styles'
+import { createTheme } from '@mui/material/styles'
 import { blackPalette, lightPalette } from './palette'
-import typography from './typography'
+import typography, { monoFamily, sansFamily } from './typography'
+
+function surfaceTokens(palette) {
+  return {
+    '--ops-canvas': palette.background.default,
+    '--ops-panel': palette.background.paper,
+    '--ops-rail': palette.background.rail,
+    '--ops-edge': palette.divider,
+    '--ops-control-edge': palette.controlBorder,
+    '--ops-ink': palette.text.primary,
+    '--ops-muted': palette.text.secondary,
+    '--ops-action': palette.primary.main,
+    '--ops-action-ink': palette.primary.contrastText,
+    '--ops-up': palette.success.main,
+    '--ops-warn': palette.warning.main,
+    '--ops-down': palette.error.main,
+    ...Object.fromEntries(Object.entries(palette.chart).map(([name, color]) => [`--ops-chart-${name}`, color])),
+    '--ops-font-sans': sansFamily,
+    '--ops-font-mono': monoFamily,
+  }
+}
 
 function makeTheme(palette) {
   return createTheme({
     palette,
     typography,
-    shape: { borderRadius: 14 },
+    shape: { borderRadius: 8 },
     components: {
       MuiCssBaseline: {
         styleOverrides: {
+          html: surfaceTokens(palette),
+          '.ops-preview': { ...surfaceTokens(blackPalette), colorScheme: 'dark' },
           '::selection': { color: palette.primary.contrastText, backgroundColor: palette.primary.main },
           '@media (prefers-reduced-motion: reduce)': {
             '*, *::before, *::after': {
@@ -33,18 +55,23 @@ function makeTheme(palette) {
       MuiButton: {
         defaultProps: { disableElevation: true },
         styleOverrides: {
-          root: { borderRadius: 9, paddingInline: 16, minHeight: 40 },
-          outlinedInherit: { borderColor: palette.divider },
+          root: { borderRadius: 6, paddingInline: 16, minHeight: 40 },
+          outlined: { borderColor: palette.controlBorder },
         },
       },
       MuiCard: {
         styleOverrides: {
-          root: { border: `1px solid ${palette.divider}` },
+          root: { border: `1px solid ${palette.divider}`, boxShadow: 'none' },
         },
       },
       MuiPaper: {
         styleOverrides: {
           root: { backgroundImage: 'none' },
+        },
+      },
+      MuiDialog: {
+        styleOverrides: {
+          paper: { border: `1px solid ${palette.divider}`, boxShadow: 'none' },
         },
       },
       MuiTextField: {
@@ -53,9 +80,9 @@ function makeTheme(palette) {
       MuiOutlinedInput: {
         styleOverrides: {
           root: {
-            borderRadius: 9,
-            backgroundColor: alpha(palette.text.primary, 0.025),
-            '& .MuiOutlinedInput-notchedOutline': { borderColor: palette.divider },
+            borderRadius: 6,
+            backgroundColor: palette.background.paper,
+            '& .MuiOutlinedInput-notchedOutline': { borderColor: palette.controlBorder },
           },
         },
       },
