@@ -167,7 +167,7 @@ export default function DashboardHub({ onThemeToggle }) {
   const dashboards = selected?.dashboards || []
 
   return (
-    <Box sx={{ minHeight: '100vh', bgcolor: 'background.default', color: 'text.primary' }}>
+    <Box sx={{ minHeight: '100vh', bgcolor: 'background.rail', color: 'text.primary' }}>
       <AppBar position="sticky" color="inherit" elevation={0} sx={{ bgcolor: 'background.paper', borderBottom: '1px solid', borderColor: 'divider' }}>
         <Toolbar sx={{ flexWrap: 'wrap', justifyContent: 'space-between', gap: 1, py: 1.25, width: '100%', maxWidth: 1480, mx: 'auto' }}>
           <Brand />

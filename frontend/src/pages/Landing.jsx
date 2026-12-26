@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Activity, ArrowRight, CircleAlert, Clock3, Globe2, Menu, Signal, X } from 'lucide-react'
+import { Activity, ArrowRight, CircleAlert, Clock3, Globe2, Menu, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useAuthStore } from '../store/authStore'
 import { ProductLogo, StatusDot, UptimeBars } from '../modules/observability/ui'
@@ -18,9 +18,9 @@ const features = [
 ]
 const demoUptime = Array.from({ length: 30 }, (_, index) => ({ status: index === 12 ? 'degraded' : 'up' }))
 const chartPreview = {
-  Latency: { value: '142 ms', detail: 'Median response time', line: '0,69 20,58 37,66 59,52 80,65 99,44 118,49 137,37 157,48 177,30 197,32 217,49 239,38 259,48 280,34 300,46 320,27 339,39 360,24 380,31' },
-  Uptime: { value: '99.98%', detail: 'Successful checks', line: '0,18 45,18 55,61 67,18 135,18 164,18 176,46 185,18 248,18 272,18 280,37 290,18 380,18' },
-  Errors: { value: '0.02%', detail: 'Failed checks', line: '0,78 35,78 55,45 72,78 120,78 170,78 189,57 208,78 249,78 278,67 292,78 335,78 380,78' },
+  Latency: { color: 'var(--ops-chart-latency)', value: '142 ms', detail: 'Median response time', line: '0,69 20,58 37,66 59,52 80,65 99,44 118,49 137,37 157,48 177,30 197,32 217,49 239,38 259,48 280,34 300,46 320,27 339,39 360,24 380,31' },
+  Uptime: { color: 'var(--ops-chart-volume)', value: '99.98%', detail: 'Successful checks', line: '0,18 45,18 55,61 67,18 135,18 164,18 176,46 185,18 248,18 272,18 280,37 290,18 380,18' },
+  Errors: { color: 'var(--ops-chart-errors)', value: '0.02%', detail: 'Failed checks', line: '0,78 35,78 55,45 72,78 120,78 170,78 189,57 208,78 249,78 278,67 292,78 335,78 380,78' },
 }
 const outer = 'mx-auto w-full max-w-[1312px] px-5 sm:px-8 lg:px-12'
 const sectionTitle = 'text-3xl leading-tight font-semibold tracking-tight sm:text-4xl'
@@ -30,16 +30,16 @@ function DashboardPreview() {
   const selected = chartPreview[metric]
 
   return (
-    <section aria-label="Monitoring dashboard preview" className={`${panelClass} overflow-hidden`}>
-      <div className="flex items-center justify-between gap-2 border-b border-solid border-edge px-4 py-3 sm:px-5">
+    <section aria-label="Monitoring dashboard preview" className={`ops-preview ${panelClass} overflow-hidden rounded-2xl!`}>
+      <div className="flex items-center justify-between gap-2 border-b border-solid border-edge px-4 py-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-2 text-xs font-semibold"><Activity size={15} /> API overview</div>
         <span className={`${monoClass} inline-flex shrink-0 items-center gap-2 text-[10px] text-muted`}><StatusDot pulse /> Simulated</span>
       </div>
-      <div className="px-4 py-4 sm:px-5">
+      <div className="px-4 py-5 sm:p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-xs text-muted">{selected.detail}</p>
-            <p className={`${monoClass} text-[1.7rem] font-semibold tracking-tight`}>{selected.value}</p>
+            <p className={`${monoClass} text-[2rem] font-semibold tracking-tight sm:text-[2.45rem]`}>{selected.value}</p>
           </div>
           <div className="flex flex-wrap gap-1" aria-label="Preview metric">
             {Object.keys(chartPreview).map((key) => (
@@ -48,10 +48,10 @@ function DashboardPreview() {
             ))}
           </div>
         </div>
-        <svg viewBox="0 0 380 100" className="block h-[108px] w-full" preserveAspectRatio="none" aria-label={`${metric} sample trend`} role="img">
+        <svg viewBox="0 0 380 100" className="block h-[124px] w-full sm:h-[148px]" preserveAspectRatio="none" aria-label={`${metric} sample trend`} role="img">
           {[18, 42, 66, 90].map((y) => <line key={y} x1="0" x2="380" y1={y} y2={y} stroke="var(--ops-edge)" vectorEffect="non-scaling-stroke" />)}
-          <polygon points={`0,99 ${selected.line} 380,99`} fill="var(--ops-ink)" fillOpacity=".07" />
-          <polyline points={selected.line} fill="none" stroke="var(--ops-ink)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+          <polygon points={`0,99 ${selected.line} 380,99`} fill={selected.color} fillOpacity=".14" />
+          <polyline points={selected.line} fill="none" stroke={selected.color} strokeWidth="2" vectorEffect="non-scaling-stroke" />
         </svg>
         <div className={`${monoClass} flex justify-between text-[10px] text-muted`}><span>09:00</span><span>09:30</span><span>10:00</span></div>
         <div className="mt-4 border-t border-solid border-edge pt-3">
@@ -70,7 +70,7 @@ export default function Landing() {
 
   return (
     <div className="ops-ui min-h-screen">
-      <header className="sticky top-0 z-20 border-b border-solid border-edge bg-[#09090bef] backdrop-blur-md">
+      <header className="sticky top-0 z-20 border-b border-solid border-edge bg-canvas/95 backdrop-blur-md">
         <div className={`${outer} flex min-h-16 items-center justify-between gap-3`}>
           <ProductLogo />
           <nav aria-label="Main navigation" className="hidden items-center gap-6 md:flex">
@@ -90,26 +90,22 @@ export default function Landing() {
       </header>
 
       <main>
-        <section className="relative isolate overflow-hidden">
+        <section className="relative isolate overflow-hidden border-b border-solid border-edge bg-rail">
           <div aria-hidden="true" className="ops-grid-background pointer-events-none absolute inset-0 -z-10" />
-          <div className={`${outer} grid items-center gap-8 pb-14 pt-14 md:grid-cols-[1fr_0.92fr] md:gap-10 md:py-[88px] lg:gap-14`}>
-            <div className="space-y-5">
-              <div className={`${monoClass} inline-flex items-center gap-1.5 rounded-full border border-solid border-edge bg-panel px-2.5 py-1.5 text-[10px] text-muted sm:text-xs`}>
-                <Signal size={12} aria-hidden="true" /> 99.99% Uptime SLA • Sub-second Alerts
+          <div className={`${outer} grid items-center gap-9 py-12 sm:py-16 lg:grid-cols-[1fr_1.05fr] lg:gap-12 lg:py-24`}>
+            <div className="grid max-w-[38rem] gap-6">
+              <h1 className="text-[clamp(2.6rem,5vw,4.35rem)] leading-[1.02] font-semibold tracking-[-0.064em]">Monitor your critical APIs.</h1>
+              <p className="max-w-[43ch] text-base leading-relaxed text-muted sm:text-lg">Catch downtime, stale data, and broken responses. See which business workflow depends on the affected feed and when it recovers.</p>
+              <div className="flex flex-wrap gap-3">
+                <Link to={start} className="ops-button ops-button-primary min-h-11!">Start Monitoring <ArrowRight size={15} aria-hidden="true" /></Link>
+                <Link to={ROUTES.DEMO} className="ops-button min-h-11!"><Activity size={15} aria-hidden="true" /> View dashboard demo</Link>
               </div>
-              <h1 className="text-[clamp(2.75rem,5vw,4.4rem)] leading-[1.02] font-semibold tracking-[-0.07em]">Monitor resources. <span className="block">Catch outages.</span></h1>
-              <p className="max-w-[47ch] text-[15px] leading-relaxed text-muted sm:text-base">Track infrastructure and APIs in real time. Inspect latency, catch failures, and see whether the data behind your services is still fresh.</p>
-              <div className="flex flex-wrap gap-2.5">
-                <Link to={start} className="ops-button ops-button-primary">Start Monitoring <ArrowRight size={15} aria-hidden="true" /></Link>
-                <Link to={ROUTES.DEMO} className="ops-button"><Activity size={15} aria-hidden="true" /> View dashboard demo</Link>
-              </div>
-              <p className="text-xs text-muted">SLA and alert speed shown for illustration.</p>
             </div>
             <DashboardPreview />
           </div>
         </section>
 
-        <section id="status" aria-label="Simulated regional status" className="scroll-mt-20 border-y border-solid border-edge bg-panel">
+        <section id="status" aria-label="Simulated regional status" className="scroll-mt-20 border-b border-solid border-edge bg-canvas">
           <div className={`${outer} flex min-h-14 flex-wrap items-center justify-between gap-x-5 gap-y-2 py-3`}>
             <span className={`${monoClass} text-[11px] text-muted`}>REGIONAL STATUS · SIMULATED</span>
             <ul className="flex flex-wrap gap-x-6 gap-y-2">
@@ -118,12 +114,12 @@ export default function Landing() {
           </div>
         </section>
 
-        <section id="features" className={`${outer} scroll-mt-16 py-16`}>
+        <section id="features" className={`${outer} scroll-mt-16 py-14 sm:py-20`}>
           <h2 className={`${sectionTitle} mb-6!`}>Monitoring tools</h2>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-2">
             {features.map(([Icon, title, detail, action, to]) => (
-              <article key={title} className={`${panelClass} flex min-h-36 flex-col gap-4 p-5 sm:p-6`}>
-                <Icon size={21} strokeWidth={1.6} aria-hidden="true" />
+              <article key={title} className={`${panelClass} flex min-h-44 flex-col gap-4 p-5 sm:p-7`}>
+                <span className="grid size-10 place-items-center rounded-md border border-edge bg-rail"><Icon size={19} strokeWidth={1.6} aria-hidden="true" /></span>
                 <div className="grid gap-1"><h3 className="text-base font-semibold">{title}</h3><p className="text-sm text-muted">{detail}</p></div>
                 <Link to={to} className="ops-button mt-auto self-start">{action}<ArrowRight size={14} aria-hidden="true" /></Link>
               </article>
@@ -131,7 +127,7 @@ export default function Landing() {
           </div>
         </section>
 
-        <section id="integrations" className="scroll-mt-16 border-y border-solid border-edge bg-panel">
+        <section id="integrations" className="scroll-mt-16 border-y border-solid border-edge bg-rail">
           <div className={`${outer} grid gap-6 py-12`}>
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div className="grid gap-2"><h2 className="text-2xl font-semibold tracking-tight">Integrations</h2><p className="text-sm text-muted">Connect a provider to start collecting checks in your workspace.</p></div>
@@ -142,7 +138,7 @@ export default function Landing() {
         </section>
         <div className={`${outer} pb-20 pt-16`}><Pricing /></div>
       </main>
-      <footer className="border-t border-solid border-edge bg-panel">
+      <footer className="border-t border-solid border-edge bg-rail">
         <div className={`${outer} flex flex-wrap items-center justify-between gap-4 py-5`}>
           <ProductLogo />
           <a href="#status" className={`${monoClass} inline-flex items-center gap-2 text-[11px]`}><StatusDot /> All Systems Operational <span className="text-muted">· Preview</span></a>

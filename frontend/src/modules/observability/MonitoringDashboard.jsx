@@ -83,19 +83,19 @@ function Sidebar({ demo, collapsed, onCollapse, section, onSection, username, mo
 
 function Summary({ data, demo, light, range }) {
   const items = [
-    ['Overall uptime', data?.summary.uptime, '%', data?.telemetry.map((point) => point.errorRate == null ? null : 100 - point.errorRate), demo ? '+0.02 pp' : range + ' window'],
-    ['Avg response time', data?.summary.averageLatency, ' ms', data?.telemetry.map((point) => point.mean), demo ? '−18 ms' : range + ' window'],
+    ['Overall uptime', data?.summary.uptime, '%', data?.telemetry.map((point) => point.errorRate == null ? null : 100 - point.errorRate), demo ? '+0.02 pp' : range + ' window', 'var(--ops-chart-volume)'],
+    ['Avg response time', data?.summary.averageLatency, ' ms', data?.telemetry.map((point) => point.mean), demo ? '−18 ms' : range + ' window', 'var(--ops-chart-latency)'],
     ['Active incidents', data?.summary.incidents, '', [], demo ? '1 open' : 'Current'],
-    [demo ? 'Total requests/min' : 'Checks/min', data?.summary.checksPerMinute, '', data?.telemetry.map((point) => point.checks), demo ? '+6.2%' : range + ' window'],
+    [demo ? 'Total requests/min' : 'Checks/min', data?.summary.checksPerMinute, '', data?.telemetry.map((point) => point.checks), demo ? '+6.2%' : range + ' window', 'var(--ops-chart-volume)'],
   ]
   return (
     <section aria-label="Monitoring summary" className="grid grid-cols-2 gap-2.5 xl:grid-cols-4">
-      {items.map(([name, value, suffix, series, delta]) => (
+      {items.map(([name, value, suffix, series, delta, color]) => (
         <article key={name} className={`${panelClass} p-3 sm:p-4`}>
           <p className="text-xs font-medium text-muted">{name}</p>
           <div className="my-2 flex min-w-0 items-end justify-between gap-2">
             <p className={`${monoClass} text-lg leading-none font-semibold tracking-tight sm:text-2xl`}>{typeof value === 'number' ? number.format(value) + suffix : '—'}</p>
-            {light && <span className="hidden xl:block"><Sparkline values={series || []} /></span>}
+            {light && <span className="hidden xl:block"><Sparkline values={series || []} color={color} /></span>}
           </div>
           <span className={`${monoClass} inline-flex rounded-sm border border-solid border-edge px-1.5 py-0.5 text-[10px] text-muted`}>{delta}</span>
         </article>
@@ -132,7 +132,7 @@ function EndpointsTable({ endpoints, filter, setFilter, query, setQuery, searchR
       </div>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[620px] border-collapse text-left text-xs">
-          <thead className="bg-canvas text-muted">
+          <thead className="bg-rail text-muted">
             <tr>{headers.map((name) => <th scope="col" key={name} className="border-t border-solid border-edge px-3 py-2.5 text-[11px] font-semibold whitespace-nowrap">{name}</th>)}</tr>
           </thead>
           <tbody>
@@ -145,7 +145,7 @@ function EndpointsTable({ endpoints, filter, setFilter, query, setQuery, searchR
               const latency = item.latency == null ? '—' : `${number.format(item.latency)} ms`
               const percent = item.uptime == null ? '—' : `${number.format(item.uptime)}%`
               return (
-                <tr key={item.id} className="hover:bg-canvas">
+                <tr key={item.id} className="hover:bg-rail">
                   {light ? <>
                     <th scope="row" className={`${td} font-normal`}>{endpoint}</th>
                     <td className={`${td} ${monoClass}`}>{item.sslDays == null ? '—' : `${item.sslDays} days`}</td>
@@ -252,12 +252,12 @@ export default function MonitoringDashboard({ demo = false, onThemeToggle }) {
   }
 
   return (
-    <div className="ops-ui min-h-screen lg:flex" data-mode={mode}>
+    <div className="ops-ui min-h-screen lg:flex">
       <Sidebar demo={demo} collapsed={collapsed} onCollapse={() => setCollapsed(!collapsed)}
         section={section} onSection={setSection} username={demo ? 'Demo operator' : session?.username || 'Operator'}
         mobile={mobile} setMobile={setMobile} onSignOut={logout} />
-      <div className="min-w-0 flex-1">
-        <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 border-b border-solid border-edge bg-canvas px-3 py-2.5 sm:px-5">
+      <div className="min-w-0 flex-1 bg-rail">
+        <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 border-b border-solid border-edge bg-canvas/95 px-3 py-2.5 backdrop-blur-md sm:px-5">
           <div className="flex items-center gap-2.5">
             <button type="button" aria-label="Open sidebar" className="ops-button min-h-8! px-2! lg:hidden!" onClick={() => setMobile(true)}><Menu size={16} /></button>
             <Link to={demo ? ROUTES.HOME : ROUTES.DASHBOARD_HUB} className="text-xs text-muted!">{demo ? 'Demo' : 'Workspace'}</Link>
@@ -277,7 +277,7 @@ export default function MonitoringDashboard({ demo = false, onThemeToggle }) {
           </div>
         </header>
 
-        <main className="mx-auto grid max-w-[1480px] gap-4 p-3 sm:p-5 lg:p-6">
+        <main className="mx-auto grid max-w-[1480px] gap-4 p-3 sm:p-5 lg:gap-5 lg:p-7">
           <div className="flex flex-wrap items-end justify-between gap-2">
             <div className="grid gap-1">
               <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{section === 'Overview' ? 'Monitoring overview' : section}</h1>

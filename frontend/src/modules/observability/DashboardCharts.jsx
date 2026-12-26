@@ -7,21 +7,28 @@ import { monoClass, panelClass, statusLabels } from './display'
 const tickTime = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' })
 const tickDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })
 
-export function Sparkline({ values }) {
+export function Sparkline({ values, color }) {
   const available = values.filter(Number.isFinite)
   if (available.length < 2) return null
   const low = Math.min(...available)
   const span = Math.max(1, Math.max(...available) - low)
   const points = available.map((value, index) => `${index * 80 / (available.length - 1)},${22 - (value - low) * 19 / span}`).join(' ')
-  return <svg aria-hidden="true" viewBox="0 0 80 24" className="h-6 w-18 shrink-0"><polyline points={points} fill="none" stroke="currentColor" strokeWidth="1.25" /></svg>
+  return <svg aria-hidden="true" viewBox="0 0 80 24" className="h-6 w-18 shrink-0"><polyline points={points} fill="none" stroke={color} strokeWidth="1.5" /></svg>
 }
 
 export function TelemetryChart({ data, range, light, demo }) {
   const timeLabel = ['15m', '1h', '24h'].includes(range) ? tickTime : tickDate
   const normalized = data.map((point) => ({ ...point, at: new Date(point.at).getTime() }))
   const series = light
-    ? [['checks', demo ? 'API throughput' : 'Check throughput', 'solid', 'left'], ['errorRate', 'Error rate', '5 4', 'right']]
-    : [['p50', 'p50', 'solid', 'left'], ['p95', 'p95', '5 3', 'left'], ['p99', 'p99', '2 4', 'left']]
+    ? [
+      { key: 'checks', label: demo ? 'API throughput' : 'Check throughput', axis: 'left', color: 'var(--ops-chart-volume)' },
+      { key: 'errorRate', label: 'Error rate', axis: 'right', color: 'var(--ops-chart-errors)', dash: '5 4' },
+    ]
+    : [
+      { key: 'p50', label: 'p50', axis: 'left', color: 'var(--ops-chart-latency)' },
+      { key: 'p95', label: 'p95', axis: 'left', color: 'var(--ops-chart-volume)', dash: '5 3' },
+      { key: 'p99', label: 'p99', axis: 'left', color: 'var(--ops-chart-tail)', dash: '2 4' },
+    ]
 
   return (
     <section className={`${panelClass} p-4 sm:p-5`}>
@@ -31,8 +38,11 @@ export function TelemetryChart({ data, range, light, demo }) {
           <p className="text-xs text-muted">{light ? 'Volume and failed checks by time bucket' : 'Probe latency percentiles in milliseconds'}</p>
         </div>
         <ul className={`${monoClass} flex flex-wrap gap-3 text-[10px] text-muted`}>
-          {series.map(([key, label, dash]) => <li key={key} className="flex items-center gap-1.5">
-            <span aria-hidden="true" className={`w-4 border-t border-ink ${dash === 'solid' ? 'border-solid' : 'border-dashed'}`} />{label}
+          {series.map(({ key, label, color, dash }) => <li key={key} className="flex items-center gap-1.5">
+            <svg aria-hidden="true" width="18" height="8">
+              <line x1="0" y1="4" x2="18" y2="4" stroke={color} strokeDasharray={dash} strokeWidth="2" />
+            </svg>
+            {label}
           </li>)}
         </ul>
       </div>
@@ -50,12 +60,12 @@ export function TelemetryChart({ data, range, light, demo }) {
               <Tooltip labelFormatter={(value) => timeLabel.format(value)} wrapperStyle={{ outline: 'none' }}
                 contentStyle={{ background: 'var(--ops-panel)', border: '1px solid var(--ops-edge)', borderRadius: 6, color: 'var(--ops-ink)', fontSize: 12 }}
                 itemStyle={{ color: 'var(--ops-ink)' }} />
-              {light && <Area name={series[0][1]} type="linear" dataKey="checks" yAxisId="left" stroke="var(--ops-ink)"
-                strokeWidth={1.6} fill="var(--ops-ink)" fillOpacity={.08} dot={false} isAnimationActive={false} />}
-              {series.filter(([key]) => key !== 'checks').map(([key, label, dash, axis], index) => (
-                <Line key={key} name={label} yAxisId={axis} type="linear" dataKey={key} stroke="var(--ops-ink)"
-                  strokeOpacity={index === 0 ? 1 : index === 1 ? .67 : .4} strokeDasharray={dash === 'solid' ? undefined : dash}
-                  strokeWidth={1.5} dot={normalized.length < 2} isAnimationActive={false} />
+              {series.map(({ key, label, color, dash, axis }) => key === 'checks' ? (
+                <Area key={key} name={label} type="linear" dataKey={key} yAxisId={axis} stroke={color}
+                  strokeWidth={2} fill={color} fillOpacity={.12} dot={normalized.length < 2} isAnimationActive={false} />
+              ) : (
+                <Line key={key} name={label} yAxisId={axis} type="linear" dataKey={key} stroke={color}
+                  strokeDasharray={dash} strokeWidth={2} dot={normalized.length < 2} isAnimationActive={false} />
               ))}
             </ComposedChart>
           </ResponsiveContainer>

@@ -2,7 +2,6 @@ import Brand from '../../shared/components/Brand'
 import HomeButton from '../../shared/components/HomeButton'
 import { useState } from 'react'
 import { Alert, Box, Button, Card, CardContent, Container, InputAdornment, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
-import { alpha } from '@mui/material/styles'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { signIn } from '../../services/api/SessionService'
 import ROUTES from '../../routes/RouteConstants'
@@ -46,7 +45,7 @@ export default function Login() {
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 2.5 }}>
         <Card variant="outlined" sx={{
           display: { xs: 'none', md: 'grid' }, alignItems: 'center',
-          backgroundImage: (theme) => `radial-gradient(ellipse at 0% 0%, ${alpha(theme.palette.primary.main, 0.15)}, transparent 75%)`,
+          bgcolor: 'background.rail',
         }}>
           <CardContent sx={{ p: { md: 4, lg: 6 } }}>
             <Typography variant="h1" component="p" sx={{ fontSize: { md: '2.65rem', lg: '3.4rem' }, mb: 2 }}>
