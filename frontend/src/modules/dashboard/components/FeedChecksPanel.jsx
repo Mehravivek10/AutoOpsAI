@@ -3,6 +3,7 @@ import {
   Alert, Box, Button, Card, CardContent, Chip, Dialog, DialogActions, DialogContent,
   DialogTitle, Stack, Typography,
 } from '@mui/material'
+import BusinessImpactPanel from './BusinessImpactPanel'
 import FeedCheckFields from '../../resource/components/FeedCheckFields'
 import { emptyChecks } from '../../resource/feedChecks'
 import { API_ENDPOINTS } from '../../../services/api/ApiEndpoints'
@@ -35,7 +36,7 @@ function issueList(issues) {
   ))
 }
 
-export default function FeedChecksPanel({ resource, view, onSaved }) {
+export default function FeedChecksPanel({ resource, view, onSaved, onImpactSaved }) {
   const [draft, setDraft] = useState(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -102,6 +103,7 @@ export default function FeedChecksPanel({ resource, view, onSaved }) {
               </Box>}
             </>
           )}
+          <BusinessImpactPanel resource={resource} state={state} onSaved={onImpactSaved} />
           {!!view?.history?.length && (
             <Box>
               <Typography variant="h6" mb={1}>Incident timeline</Typography>

@@ -4,14 +4,13 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import ApiClient from '../../../services/api/ApiClient'
 import { API_ENDPOINTS } from '../../../services/api/ApiEndpoints'
 
-import ThemeModeButton from '../../../shared/components/ThemeModeButton'
 import HomeButton from '../../../shared/components/HomeButton'
 import ROUTES from '../../../routes/RouteConstants'
 import { sourcePresets } from '../sourcePresets'
 import FeedCheckFields from '../components/FeedCheckFields'
 import { emptyChecks } from '../feedChecks'
 
-const ResourceOnboarding = ({ onThemeToggle }) => {
+const ResourceOnboarding = () => {
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const integration = params.get('integration')
@@ -102,7 +101,6 @@ const ResourceOnboarding = ({ onThemeToggle }) => {
             <Button component={Link} to={ROUTES.DASHBOARD_HUB}>Dashboard</Button>
             <Button component={Link} to={ROUTES.INTEGRATIONS}>Integrations</Button>
           </Stack>
-          <ThemeModeButton onClick={onThemeToggle} />
         </Stack>
         <Box>
           <Typography variant="h2" component="h1">Onboard a resource</Typography>

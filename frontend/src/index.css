@@ -8,6 +8,8 @@
   --color-canvas: var(--ops-canvas);
   --color-panel: var(--ops-panel);
   --color-rail: var(--ops-rail);
+  --color-sidebar: var(--ops-sidebar);
+  --color-unknown: var(--ops-unknown);
   --color-edge: var(--ops-edge);
   --color-ink: var(--ops-ink);
   --color-muted: var(--ops-muted);
@@ -48,18 +50,6 @@ body { margin: 0; }
   .ops-ui [hidden] { display: none !important; }
 }
 
-.ops-preview {
-  color: var(--ops-ink);
-  background-color: var(--ops-panel);
-}
-
-.ops-grid-background {
-  background-image: linear-gradient(var(--ops-edge) 1px, transparent 1px),
-    linear-gradient(90deg, var(--ops-edge) 1px, transparent 1px);
-  background-size: 32px 32px;
-  mask-image: radial-gradient(ellipse at 76% 45%, #000 5%, transparent 66%);
-}
-
 .ops-button {
   display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
   min-height: 40px; padding: .5rem .875rem; border: 1px solid var(--ops-control-edge);
@@ -67,13 +57,14 @@ body { margin: 0; }
   font-size: .8125rem; font-weight: 600; white-space: nowrap; transition: opacity 150ms, border-color 150ms;
 }
 .ops-ui .ops-button-primary { background: var(--ops-action); color: var(--ops-action-ink); border-color: var(--ops-action); }
-.ops-ui .ops-button:hover { opacity: .84; border-color: var(--ops-muted); }
+.ops-ui .ops-button:hover { border-color: var(--ops-action); }
+.ops-ui .ops-button-primary:hover { background: var(--ops-action-hover); border-color: var(--ops-action-hover); }
 .ops-ui .ops-button:disabled { opacity: .45; }
 .ops-ui .ops-control {
   min-height: 36px; border: 1px solid var(--ops-control-edge); border-radius: .4rem;
   padding: .35rem .6rem; background: var(--ops-canvas);
 }
-.ops-ui .ops-active { background: var(--ops-action); color: var(--ops-action-ink); border-color: var(--ops-action); }
+.ops-ui .ops-active { background: var(--ops-selected); color: var(--ops-action-hover); border-color: var(--ops-action); }
 
 @keyframes ops-pulse { 50% { opacity: .38; } }
 .ops-pulse { animation: ops-pulse 2.4s ease-in-out infinite; }

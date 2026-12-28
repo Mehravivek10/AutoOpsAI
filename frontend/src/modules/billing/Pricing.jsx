@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ArrowRight, Check } from 'lucide-react'
 import { Link, useLocation } from 'react-router-dom'
-import { useAuthStore } from '../../store/authStore'
 import ApiClient from '../../services/api/ApiClient'
 import { API_ENDPOINTS } from '../../services/api/ApiEndpoints'
 import ROUTES from '../../routes/RouteConstants'
@@ -19,8 +18,7 @@ function formatPrice(price) {
     .format(price.amount / (10 ** price.decimalPlaces))
 }
 
-export function Pricing({ accountPage = false }) {
-  const session = useAuthStore((state) => state.session)
+function Pricing() {
   const { search } = useLocation()
   const query = new URLSearchParams(search)
   const selectedPlan = query.get('plan')
@@ -40,7 +38,6 @@ export function Pricing({ accountPage = false }) {
   }, [])
 
   useEffect(() => {
-    if (!session) return
     const controller = new AbortController()
     let attempts = 0
     let timer
@@ -53,12 +50,12 @@ export function Pricing({ accountPage = false }) {
           timer = window.setTimeout(load, 3000)
         }
       } catch {
-        if (!controller.signal.aborted && accountPage) setError('Could not check your subscription status.')
+        if (!controller.signal.aborted) setError('Could not check your subscription status.')
       }
     }
     void load()
     return () => { controller.abort(); window.clearTimeout(timer) }
-  }, [session, returned, accountPage])
+  }, [returned])
 
   async function openStripe(plan) {
     setBusy(plan)
@@ -78,7 +75,7 @@ export function Pricing({ accountPage = false }) {
     <section id="pricing" aria-labelledby="pricing-title" className="scroll-mt-20">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div className="grid gap-2">
-          <h2 id="pricing-title" className="text-3xl font-semibold tracking-tight sm:text-4xl">{accountPage ? 'Plans and billing' : 'Pricing'}</h2>
+          <h2 id="pricing-title" className="text-3xl font-semibold tracking-tight sm:text-4xl">Plans and billing</h2>
           <p className="text-sm text-muted">Every plan includes website and public API checks, incident history, and time-range charts.</p>
         </div>
         <div className="flex gap-1" aria-label="Billing term">
@@ -99,7 +96,7 @@ export function Pricing({ accountPage = false }) {
             : 'Returned from Stripe. Your plan will update after Stripe confirms the subscription.'}</p>}
         </div>
       )}
-      {accountPage && account?.portalAvailable && (
+      {account?.portalAvailable && (
         <div className={`${panelClass} mb-4 flex flex-wrap items-center justify-between gap-3 p-4`}>
           <div>
             <p className="text-sm font-semibold">Subscription · {tiers.find((tier) => tier.id === account.plan)?.name}</p>
@@ -139,17 +136,13 @@ export function Pricing({ accountPage = false }) {
                 {choices.map((item) => <li key={item} className="flex items-center gap-2"><Check size={14} aria-hidden="true" />{item}</li>)}
               </ul>
               {starter && !hasSubscription ? (
-                <Link to={session ? ROUTES.DASHBOARD_HUB : ROUTES.LOGIN} state={session ? undefined : { register: true }} className={style}>
-                  {session ? 'Open workspace' : 'Create free account'}<ArrowRight size={14} aria-hidden="true" />
+                <Link to={ROUTES.DASHBOARD_HUB} className={style}>
+                  Open workspace<ArrowRight size={14} aria-hidden="true" />
                 </Link>
               ) : hasSubscription ? (
                 <button type="button" className={style} disabled={busy != null || !account.portalAvailable} onClick={() => openStripe('portal')}>
                   Manage in Stripe<ArrowRight size={14} aria-hidden="true" />
                 </button>
-              ) : !session && price ? (
-                <Link to={ROUTES.LOGIN} state={{ returnPath: ROUTES.BILLING, returnSearch: `?plan=${tier.id}&term=${interval}` }} className={style}>
-                  Subscribe to {tier.name}<ArrowRight size={14} aria-hidden="true" />
-                </Link>
               ) : (
                 <button type="button" className={style} disabled={!price || busy != null} onClick={() => openStripe(tier.id)}>
                   {busy === tier.id ? 'Opening Stripe…' : `Subscribe to ${tier.name}`}<ArrowRight size={14} aria-hidden="true" />
@@ -173,7 +166,7 @@ export default function BillingPage() {
         </div>
       </header>
       <main className="mx-auto max-w-[1280px] px-5 py-9 sm:px-8 sm:py-12">
-        <Pricing accountPage />
+        <Pricing />
       </main>
     </div>
   )

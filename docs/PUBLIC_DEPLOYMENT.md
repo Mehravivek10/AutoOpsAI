@@ -70,6 +70,8 @@ Retention permanently deletes expired metrics and schema-change events in bounde
 
 ## Deployment verification
 
+Issue invitations only to approved beta users. Use the [private beta runbook](PRIVATE_BETA.md) to provision a first account. Existing accounts can sign in directly.
+
 - Confirm your public app serves HTTPS and sign-in issues a Secure, HttpOnly refresh cookie.
 - Verify a second client still can authenticate after the first receives a 429.
 - Add an approved public resource and allow at least one configured polling interval for data. Confirm a private target is denied and the backend has no direct route to the internet.

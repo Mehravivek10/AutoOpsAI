@@ -3,6 +3,7 @@ package com.autoops.entity;
 import com.autoops.constants.ResourceStatus;
 import com.autoops.constants.ResourceType;
 import com.autoops.dto.FeedChecks;
+import com.autoops.dto.BusinessImpact;
 import jakarta.persistence.*;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -39,6 +40,10 @@ public class ResourceEntity {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "feed_checks")
     private FeedChecks feedChecks;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "business_impact")
+    private BusinessImpact businessImpact;
 
     @Column(name = "feed_checks_revision")
     private UUID feedChecksRevision;
@@ -81,6 +86,9 @@ public class ResourceEntity {
 
     public FeedChecks getFeedChecks() { return feedChecks; }
     public void setFeedChecks(FeedChecks feedChecks) { this.feedChecks = feedChecks; }
+
+    public BusinessImpact getBusinessImpact() { return businessImpact; }
+    public void setBusinessImpact(BusinessImpact businessImpact) { this.businessImpact = businessImpact; }
 
     @com.fasterxml.jackson.annotation.JsonIgnore
     public UUID getFeedChecksRevision() { return feedChecksRevision; }

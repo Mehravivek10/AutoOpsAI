@@ -17,12 +17,16 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import java.net.HttpCookie;
 import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
@@ -35,9 +39,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.datasource.url=jdbc:h2:mem:auth-integration;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
         "spring.datasource.driver-class-name=org.h2.Driver",
         "spring.flyway.enabled=false",
-        "spring.jpa.hibernate.ddl-auto=create-drop"
+        "spring.jpa.hibernate.ddl-auto=create-drop",
+        "app.auth.rate.registration-limit=30"
 })
 @AutoConfigureMockMvc
+@Sql(scripts = {"/db/migration/V17__add_beta_invitations.sql", "/db/migration/V18__add_organizations.sql"}, executionPhase = Sql.ExecutionPhase.BEFORE_TEST_CLASS)
 class AuthFlowIntegrationTest {
     private static final String PASSWORD = "test-password-123";
     private static final String COOKIE_NAME = "autoops_refresh";
@@ -48,6 +54,7 @@ class AuthFlowIntegrationTest {
     @Autowired DashboardRepository dashboards;
     @Autowired MetricRepository metrics;
     @Autowired UserRepository users;
+    @Autowired JdbcTemplate jdbc;
 
     @Test
     void rotatesRefreshCookieOnlyOnceAndRevokesAccessOnLogout() throws Exception {
@@ -140,6 +147,134 @@ class AuthFlowIntegrationTest {
                 .andExpect(status().isUnauthorized());
     }
 
+    @Test
+    void betaRequiresAnUnexpiredInvitationForTheExactUsername() throws Exception {
+        String username = "invite-" + UUID.randomUUID();
+        String code = TestInvitations.issue(jdbc, username);
+        String expired = TestInvitations.issue(jdbc, username, OffsetDateTime.now(ZoneOffset.UTC).minusMinutes(1));
+
+        mvc.perform(get("/api/billing/plans")).andExpect(status().isUnauthorized());
+        mvc.perform(registration(username, null)).andExpect(status().isForbidden());
+        mvc.perform(registration(username, expired)).andExpect(status().isForbidden());
+        mvc.perform(registration(username + "-other", code)).andExpect(status().isForbidden());
+
+        var session = readSession(mvc.perform(registration(username, code)).andExpect(status().isOk()).andReturn());
+        mvc.perform(get("/api/billing/plans").header(HttpHeaders.AUTHORIZATION, session.bearer()))
+                .andExpect(status().isOk());
+        mvc.perform(registration(username, code)).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void onlyOneConcurrentRequestCanRedeemAnInvitation() throws Exception {
+        String username = "concurrent-invite-" + UUID.randomUUID();
+        String code = TestInvitations.issue(jdbc, username);
+
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            Callable<Integer> claim = () -> mvc.perform(registration(username, code)).andReturn().getResponse().getStatus();
+            var results = executor.invokeAll(java.util.List.of(claim, claim));
+            assertThat(java.util.List.of(results.get(0).get(), results.get(1).get()))
+                    .containsExactlyInAnyOrder(200, 403);
+        }
+    }
+
+    private MockHttpServletRequestBuilder registration(String username, String code) throws Exception {
+        var payload = json.readTree(credentials(username)).deepCopy();
+        ((com.fasterxml.jackson.databind.node.ObjectNode) payload).put("invitationCode", code);
+        return authPost("/register").contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(payload));
+    }
+
+    @Test
+    void organizationRolesScopeMonitorHistoryAndRevokeAccess() throws Exception {
+        var owner = register();
+        var admin = register();
+        var engineer = register();
+        var viewer = register();
+        var outsider = register();
+        String orgId = createOrganization(owner, "Reliability team");
+        String outsideId = createOrganization(outsider, "Other team");
+        String org = "/api/v1/organizations/" + orgId;
+        long ownerId = users.findByUsername(owner.username()).orElseThrow().getId();
+        long adminId = users.findByUsername(admin.username()).orElseThrow().getId();
+        long engineerId = users.findByUsername(engineer.username()).orElseThrow().getId();
+        long viewerId = users.findByUsername(viewer.username()).orElseThrow().getId();
+        var ownerMonitor = resources.save(TestFixtures.sampleWebsiteResource(UUID.randomUUID(), ownerId));
+        var engineerMonitor = resources.save(TestFixtures.sampleWebsiteResource(UUID.randomUUID(), engineerId));
+        String ownerShare = org + "/monitors/" + ownerMonitor.getId();
+        String engineerShare = org + "/monitors/" + engineerMonitor.getId();
+
+        mvc.perform(get("/api/v1/organizations")).andExpect(status().isUnauthorized());
+        mvc.perform(get(org).header(HttpHeaders.AUTHORIZATION, outsider.bearer())).andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/organizations").header(HttpHeaders.AUTHORIZATION, outsider.bearer()))
+                .andExpect(jsonPath("$.data.length()").value(2))
+                .andExpect(jsonPath("$.data[?(@.id == '" + orgId + "')]").isEmpty());
+        mvc.perform(memberPost(org, outsider, outsider.username(), "VIEWER")).andExpect(status().isNotFound());
+        mvc.perform(memberPost(org, owner, admin.username(), "ADMIN")).andExpect(status().isOk());
+        mvc.perform(memberPost(org, admin, engineer.username(), "ADMIN")).andExpect(status().isForbidden());
+        mvc.perform(memberPost(org, admin, engineer.username(), "ENGINEER")).andExpect(status().isOk());
+        mvc.perform(memberPost(org, admin, viewer.username(), "VIEWER")).andExpect(status().isOk());
+        mvc.perform(memberPost(org, viewer, outsider.username(), "VIEWER")).andExpect(status().isForbidden());
+        mvc.perform(memberPost(org, owner, outsider.username(), "OWNER")).andExpect(status().isForbidden());
+        mvc.perform(delete(org + "/members/" + ownerId).header(HttpHeaders.AUTHORIZATION, owner.bearer()))
+                .andExpect(status().isForbidden());
+        mvc.perform(delete(org + "/members/" + adminId).header(HttpHeaders.AUTHORIZATION, admin.bearer()))
+                .andExpect(status().isForbidden());
+        mvc.perform(put(ownerShare).header(HttpHeaders.AUTHORIZATION, engineer.bearer())).andExpect(status().isNotFound());
+        mvc.perform(put(ownerShare).header(HttpHeaders.AUTHORIZATION, viewer.bearer())).andExpect(status().isForbidden());
+        mvc.perform(put(ownerShare).header(HttpHeaders.AUTHORIZATION, owner.bearer())).andExpect(status().isOk());
+        mvc.perform(put(engineerShare).header(HttpHeaders.AUTHORIZATION, engineer.bearer())).andExpect(status().isOk());
+        mvc.perform(put(engineerShare).header(HttpHeaders.AUTHORIZATION, engineer.bearer())).andExpect(status().isOk());
+        mvc.perform(delete(ownerShare).header(HttpHeaders.AUTHORIZATION, engineer.bearer()))
+                .andExpect(status().isForbidden());
+
+        Instant now = Instant.now();
+        saveMetric(ownerMonitor.getId(), "AVAILABILITY", 100, now.minusSeconds(60));
+        mvc.perform(get(org).header(HttpHeaders.AUTHORIZATION, viewer.bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.organization.role").value("VIEWER"))
+                .andExpect(jsonPath("$.data.monitors.length()").value(2))
+                .andExpect(jsonPath("$.data.monitors[0].resourceUrl").doesNotExist());
+        mvc.perform(get(ownerShare + "/history").param("from", now.minusSeconds(300).toString())
+                        .param("to", now.toString()).header(HttpHeaders.AUTHORIZATION, viewer.bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.points[0].average").value(100.0));
+        mvc.perform(get("/api/v1/organizations/" + outsideId + "/monitors/" + ownerMonitor.getId() + "/history")
+                        .param("from", now.minusSeconds(300).toString()).param("to", now.toString())
+                        .header(HttpHeaders.AUTHORIZATION, outsider.bearer())).andExpect(status().isNotFound());
+        mvc.perform(get("/api/resources/" + ownerMonitor.getId()).header(HttpHeaders.AUTHORIZATION, viewer.bearer()))
+                .andExpect(status().isForbidden());
+
+        mvc.perform(patch(org + "/members/" + engineerId).header(HttpHeaders.AUTHORIZATION, admin.bearer())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"role\":\"VIEWER\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(delete(engineerShare).header(HttpHeaders.AUTHORIZATION, engineer.bearer()))
+                .andExpect(status().isForbidden());
+        mvc.perform(delete(org + "/members/" + engineerId).header(HttpHeaders.AUTHORIZATION, admin.bearer()))
+                .andExpect(status().isOk());
+        mvc.perform(get(org).header(HttpHeaders.AUTHORIZATION, engineer.bearer())).andExpect(status().isNotFound());
+        mvc.perform(get(org).header(HttpHeaders.AUTHORIZATION, viewer.bearer()))
+                .andExpect(jsonPath("$.data.monitors.length()").value(1));
+        mvc.perform(get("/api/resources/" + engineerMonitor.getId()).header(HttpHeaders.AUTHORIZATION, engineer.bearer()))
+                .andExpect(status().isOk());
+        mvc.perform(delete(org + "/members/" + viewerId).header(HttpHeaders.AUTHORIZATION, owner.bearer()))
+                .andExpect(status().isOk());
+        mvc.perform(get(ownerShare + "/history").param("from", now.minusSeconds(300).toString())
+                        .param("to", now.toString()).header(HttpHeaders.AUTHORIZATION, viewer.bearer()))
+                .andExpect(status().isNotFound());
+    }
+
+    private String createOrganization(Session session, String name) throws Exception {
+        var result = mvc.perform(post("/api/v1/organizations").header(HttpHeaders.AUTHORIZATION, session.bearer())
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(java.util.Map.of("name", name))))
+                .andExpect(status().isOk()).andReturn();
+        return json.readTree(result.getResponse().getContentAsString()).at("/data/id").asText();
+    }
+
+    private MockHttpServletRequestBuilder memberPost(String organization, Session session, String username, String role) throws Exception {
+        return post(organization + "/members").header(HttpHeaders.AUTHORIZATION, session.bearer())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(java.util.Map.of("username", username, "role", role)));
+    }
+
     private void saveMetric(UUID resourceId, String type, double value, Instant time) {
         var metric = new MetricEntity();
         metric.setResourceId(resourceId);
@@ -151,7 +286,7 @@ class AuthFlowIntegrationTest {
 
     private Session register() throws Exception {
         String username = "auth-test-" + UUID.randomUUID();
-        var response = mvc.perform(authPost("/register").contentType(MediaType.APPLICATION_JSON).content(credentials(username)))
+        var response = mvc.perform(registration(username, TestInvitations.issue(jdbc, username)))
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.SET_COOKIE, org.hamcrest.Matchers.containsString("HttpOnly")))
                 .andExpect(header().string(HttpHeaders.SET_COOKIE, org.hamcrest.Matchers.containsString("SameSite=Strict")))

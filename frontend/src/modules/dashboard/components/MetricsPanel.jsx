@@ -7,12 +7,12 @@ import { Area, AreaChart, CartesianGrid, ReferenceDot, ResponsiveContainer, Tool
 import ApiClient from '../../../services/api/ApiClient'
 import { API_ENDPOINTS } from '../../../services/api/ApiEndpoints'
 import TimeRangeHistory from './TimeRangeHistory'
+import { chartTimeAxis } from '../../../shared/format/chartTime'
 import { metricColor } from '../../../theme/chartColors'
 import useDashboardPolling from '../useDashboardPolling'
 
 const unitByType = { AVAILABILITY: '%', ERROR_RATE: '%', LATENCY: 'ms', RESPONSE_TIME: 'ms' }
 const dateLabel = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'medium' })
-const timeLabel = new Intl.DateTimeFormat(undefined, { timeStyle: 'medium' })
 const numberLabel = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 })
 const preferredFields = [
   'DATA_CURRENT_TEMPERATURE_2M', 'DATA_CURRENT_RELATIVE_HUMIDITY_2M', 'DATA_CURRENT_WIND_SPEED_10M',
@@ -106,8 +106,7 @@ export default function MetricsPanel({ resource, samples, autoRefresh, refreshVe
   const percent = ['AVAILABILITY', 'ERROR_RATE'].includes(type)
   const latest = chartData.at(-1)
   const fmtTime = (value) => dateLabel.format(value)
-  const shortRange = (latest?.time ?? 0) - (chartData[0]?.time ?? 0) < 86_400_000
-  const axisTime = (value) => (shortRange ? timeLabel : dateLabel).format(value)
+  const axisTime = chartTimeAxis(chartData[0]?.time, latest?.time)
 
   return (
     <Stack spacing={2}>

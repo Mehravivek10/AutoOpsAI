@@ -13,7 +13,6 @@ import { API_ENDPOINTS } from '../../../services/api/ApiEndpoints'
 import { API_BASE_URL } from '../../../constants/ApiConstants'
 import ROUTES from '../../../routes/RouteConstants'
 import Brand from '../../../shared/components/Brand'
-import ThemeModeButton from '../../../shared/components/ThemeModeButton'
 import HomeButton from '../../../shared/components/HomeButton'
 import MetricsPanel from '../components/MetricsPanel'
 import FeedChecksPanel from '../components/FeedChecksPanel'
@@ -32,7 +31,7 @@ function StatusChip({ status }) {
     label={status?.toLowerCase().replaceAll('_', ' ') || 'unknown'} sx={{ textTransform: 'capitalize' }} />
 }
 
-export default function DashboardHub({ onThemeToggle }) {
+export default function DashboardHub() {
   const location = useLocation()
   const { accessToken, username } = useAuthStore((state) => state.session)
   const [page, setPage] = useState(1)
@@ -142,10 +141,14 @@ export default function DashboardHub({ onThemeToggle }) {
     }, action === 'disable' ? 'Monitoring paused.' : 'Monitoring resumed.')
   }
 
-  function applyChecks(updated) {
+  function applyResource(updated) {
     setListing((previous) => previous ? {
       ...previous, resources: previous.resources.map((row) => row.id === updated.id ? updated : row),
     } : previous)
+  }
+
+  function applyChecks(updated) {
+    applyResource(updated)
     setSnapshot((previous) => previous?.id === updated.id && previous.quality?.feedChecks ? {
       ...previous,
       quality: { ...previous.quality, feedChecks: { ...previous.quality.feedChecks, state: null } },
@@ -175,7 +178,6 @@ export default function DashboardHub({ onThemeToggle }) {
             <HomeButton />
             <Button component={Link} to={ROUTES.DASHBOARD_HUB} color="inherit" variant="outlined">Overview</Button>
             <Button component={Link} to={ROUTES.LIVE_DATA} color="inherit" variant="outlined">Live data</Button>
-            <ThemeModeButton onClick={onThemeToggle} />
             <Button color="inherit" onClick={logout} disabled={signingOut}>Sign out</Button>
           </Stack>
         </Toolbar>
@@ -269,7 +271,8 @@ export default function DashboardHub({ onThemeToggle }) {
                 {selected?.failed?.length > 0 && <Alert severity="warning">Some dashboard data is unavailable. Refresh to try again.</Alert>}
 
                 {resource.resourceType === 'API' &&
-                  <FeedChecksPanel key={'feed-checks-' + resourceId} resource={resource} view={quality?.feedChecks} onSaved={applyChecks} />}
+                  <FeedChecksPanel key={'feed-checks-' + resourceId} resource={resource} view={quality?.feedChecks}
+                    onSaved={applyChecks} onImpactSaved={applyResource} />}
 
                 <MetricsPanel key={'metrics-' + resourceId} resource={resource} samples={selected?.samples || []}
                   autoRefresh={autoRefresh} refreshVersion={refreshVersion} loading={!selected}

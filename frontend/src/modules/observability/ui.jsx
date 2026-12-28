@@ -11,7 +11,7 @@ export function ProductLogo() {
   )
 }
 
-const colors = { up: 'bg-up', degraded: 'bg-warn', down: 'bg-down', paused: 'bg-muted', unknown: 'bg-edge' }
+const colors = { up: 'bg-up', degraded: 'bg-warn', down: 'bg-down', paused: 'bg-muted', unknown: 'bg-unknown' }
 
 
 export function StatusDot({ status = 'up', pulse = false }) {
