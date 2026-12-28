@@ -51,7 +51,7 @@ public class ResourceService {
         validationService.validateCreate(req.getResourceType(), req.getResourceUrl());
         lockAccount(userId);
         int maxResources = limits.forUser(userId).maxResources();
-        if (repository.countByUserId(userId) >= maxResources) {
+        if (repository.countSponsored(userId) >= maxResources) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "This account can register up to " + maxResources + " resources");
         }
@@ -72,7 +72,7 @@ public class ResourceService {
     public ResourceDTOs.ResourceResponse update(UUID id, ResourceDTOs.UpdateResourceRequest req, Long userId, String principal) {
         lockAccount(userId);
         ResourceEntity entity = repository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Resource not found"));
-        if (!entity.getUserId().equals(userId)) throw new AccessDeniedException("Forbidden");
+        if (!userId.equals(entity.getUserId())) throw new AccessDeniedException("Forbidden");
         if (req.getResourceUrl() != null) validationService.validateCreate(entity.getResourceType(), req.getResourceUrl());
         limits.validateInterval(req.getMonitoringFrequency());
         boolean restart = req.getResourceUrl() != null || req.getMonitoringFrequency() != null;
@@ -100,7 +100,7 @@ public class ResourceService {
     public void delete(UUID id, Long userId) {
         lockAccount(userId);
         ResourceEntity entity = repository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Resource not found"));
-        if (!entity.getUserId().equals(userId)) throw new AccessDeniedException("Forbidden");
+        if (!userId.equals(entity.getUserId())) throw new AccessDeniedException("Forbidden");
         repository.delete(entity);
         events.publishEvent(new DashboardEvents.MonitoringChanged(userId, null));
         log.info("Resource deleted: id={} userId={}", id, userId);
@@ -108,7 +108,7 @@ public class ResourceService {
 
     public ResourceDTOs.ResourceResponse getById(UUID id, Long userId) {
         ResourceEntity entity = repository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Resource not found"));
-        if (!entity.getUserId().equals(userId)) throw new AccessDeniedException("Forbidden");
+        if (!userId.equals(entity.getUserId())) throw new AccessDeniedException("Forbidden");
         return ResourceMapper.toResponse(entity);
     }
 
@@ -124,7 +124,7 @@ public class ResourceService {
     public ResourceDTOs.ResourceResponse enable(UUID id, Long userId, String principal) {
         lockAccount(userId);
         ResourceEntity entity = repository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Resource not found"));
-        if (!entity.getUserId().equals(userId)) throw new AccessDeniedException("Forbidden");
+        if (!userId.equals(entity.getUserId())) throw new AccessDeniedException("Forbidden");
         if (entity.getStatus() != ResourceStatus.ACTIVE) {
             validationService.validateCreate(entity.getResourceType(), entity.getResourceUrl());
             requireActiveSlot(userId);
@@ -141,7 +141,7 @@ public class ResourceService {
     public ResourceDTOs.ResourceResponse disable(UUID id, Long userId, String principal) {
         lockAccount(userId);
         ResourceEntity entity = repository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Resource not found"));
-        if (!entity.getUserId().equals(userId)) throw new AccessDeniedException("Forbidden");
+        if (!userId.equals(entity.getUserId())) throw new AccessDeniedException("Forbidden");
         entity.setStatus(ResourceStatus.INACTIVE);
         entity.setUpdatedBy(principal);
         ResourceEntity saved = repository.save(entity);
@@ -157,7 +157,7 @@ public class ResourceService {
 
     private void requireActiveSlot(Long userId) {
         int maxActive = limits.forUser(userId).maxActive();
-        if (repository.countByUserIdAndStatus(userId, ResourceStatus.ACTIVE) >= maxActive) {
+        if (repository.countSponsoredByStatus(userId, ResourceStatus.ACTIVE) >= maxActive) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "This account can monitor up to " + maxActive + " active resources");
         }

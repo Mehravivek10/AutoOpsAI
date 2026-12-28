@@ -36,7 +36,7 @@ public class MonitoringService {
 
     public void startForResource(UUID resourceId) {
         resources.findById(resourceId).ifPresent(resource ->
-                events.publishEvent(new DashboardEvents.MonitoringChanged(resource.getUserId(), null)));
+                events.publishEvent(new DashboardEvents.MonitoringChanged(resource.quotaAccount(), null)));
     }
 
     public void stopForResource(UUID resourceId) {
@@ -46,7 +46,7 @@ public class MonitoringService {
     @TransactionalEventListener(fallbackExecution = true)
     @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
     public synchronized void reconcile(DashboardEvents.MonitoringChanged event) {
-        var desired = resources.findByUserIdAndStatus(event.userId(), ResourceStatus.ACTIVE,
+        var desired = resources.findSponsoredActive(event.userId(), ResourceStatus.ACTIVE,
                 PageRequest.of(0, limits.forUser(event.userId()).maxActive(), OLDEST_FIRST)).getContent();
         scheduler.reconcile(event.userId(), event.restartResourceId(), desired);
     }

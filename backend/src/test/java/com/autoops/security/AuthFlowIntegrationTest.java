@@ -40,10 +40,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.datasource.driver-class-name=org.h2.Driver",
         "spring.flyway.enabled=false",
         "spring.jpa.hibernate.ddl-auto=create-drop",
+        "app.monitor.egress-proxy=http://127.0.0.1:1",
         "app.auth.rate.registration-limit=30"
 })
 @AutoConfigureMockMvc
-@Sql(scripts = {"/db/migration/V17__add_beta_invitations.sql", "/db/migration/V18__add_organizations.sql"}, executionPhase = Sql.ExecutionPhase.BEFORE_TEST_CLASS)
+@Sql(scripts = {"/db/migration/V17__add_beta_invitations.sql", "/db/migration/V18__add_organizations.sql", "/db/migration/V19__service_catalog.sql"}, executionPhase = Sql.ExecutionPhase.BEFORE_TEST_CLASS)
 class AuthFlowIntegrationTest {
     private static final String PASSWORD = "test-password-123";
     private static final String COOKIE_NAME = "autoops_refresh";
@@ -260,6 +261,90 @@ class AuthFlowIntegrationTest {
         mvc.perform(get(ownerShare + "/history").param("from", now.minusSeconds(300).toString())
                         .param("to", now.toString()).header(HttpHeaders.AUTHORIZATION, viewer.bearer()))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void serviceMonitorsStayWithTenantAndRespectCurrentMembership() throws Exception {
+        var owner = register();
+        var engineer = register();
+        var viewer = register();
+        var outsider = register();
+        String org = "/api/v1/organizations/" + createOrganization(owner, "Primary");
+        String other = "/api/v1/organizations/" + createOrganization(owner, "Secondary");
+        mvc.perform(memberPost(org, owner, engineer.username(), "ENGINEER")).andExpect(status().isOk());
+        mvc.perform(memberPost(org, owner, viewer.username(), "VIEWER")).andExpect(status().isOk());
+        String name = """
+                {"name":"Payments"}
+                """;
+        String service = """
+                {"name":"Checkout","type":"REST_API","team":"Payments","criticality":"HIGH"}
+                """;
+        String probe = """
+                {"name":"Health","type":"API","url":"https://fixture.autoops.test/weather","interval":60}
+                """;
+        mvc.perform(catalogPost(org + "/projects", outsider, name)).andExpect(status().isNotFound());
+        mvc.perform(catalogPost(org + "/projects", engineer, name)).andExpect(status().isForbidden());
+        String project = createItem(org + "/projects", owner, name);
+        mvc.perform(catalogPost(org + "/projects", owner, name)).andExpect(status().isConflict());
+        String envPath = "/projects/" + project + "/environments";
+        mvc.perform(catalogPost(other + envPath, owner, name)).andExpect(status().isNotFound());
+        String env = createItem(org + envPath, owner, name);
+        String services = "/environments/" + env + "/services";
+        mvc.perform(catalogPost(other + services, owner, service)).andExpect(status().isNotFound());
+        mvc.perform(catalogPost(org + services, viewer, service)).andExpect(status().isForbidden());
+        String monitors = "/services/" + createItem(org + services, engineer, service) + "/monitors";
+        mvc.perform(catalogPost(other + monitors, owner, probe)).andExpect(status().isNotFound());
+        mvc.perform(catalogPost(org + monitors, viewer, probe)).andExpect(status().isForbidden());
+        String id = createItem(org + monitors, engineer, probe);
+        var resource = resources.findById(UUID.fromString(id)).orElseThrow();
+        assertThat(resource.getUserId()).isNull();
+        assertThat(resource.quotaAccount()).isEqualTo(users.findByUsername(owner.username()).orElseThrow().getId());
+        assertThat(resources.countSponsored(resource.quotaAccount())).isEqualTo(1);
+        assertThat(resources.findByUserId(resource.quotaAccount())).isEmpty();
+        String website = createItem(org + monitors, engineer, probe.replace("API", "WEBSITE"));
+        var now = Instant.now();
+        saveMetric(UUID.fromString(website), "LATENCY", 42.0, now.minusSeconds(10));
+        mvc.perform(get(org + "/monitors/" + website + "/latency")
+                        .param("from", now.minusSeconds(60).toString()).param("to", now.toString())
+                        .header(HttpHeaders.AUTHORIZATION, viewer.bearer()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.points[0].average").value(42.0));
+        String path = "/monitors/" + id;
+        mvc.perform(get(org).header(HttpHeaders.AUTHORIZATION, viewer.bearer()))
+                .andExpect(jsonPath("$.data.catalog.monitors[0].id").value(id))
+                .andExpect(jsonPath("$.data.catalog.monitors[0].url").doesNotExist());
+        mvc.perform(get(other).header(HttpHeaders.AUTHORIZATION, owner.bearer()))
+                .andExpect(jsonPath("$.data.catalog.monitors").isEmpty());
+        mvc.perform(get("/api/resources/" + id).header(HttpHeaders.AUTHORIZATION, owner.bearer()))
+                .andExpect(status().isForbidden());
+        mvc.perform(put(other + path).header(HttpHeaders.AUTHORIZATION, owner.bearer())).andExpect(status().isNotFound());
+        mvc.perform(toggle(other + path, owner, false)).andExpect(status().isNotFound());
+        mvc.perform(toggle(org + path, viewer, false)).andExpect(status().isForbidden());
+        mvc.perform(toggle(org + path, engineer, false)).andExpect(status().isOk());
+        long engineerId = users.findByUsername(engineer.username()).orElseThrow().getId();
+        mvc.perform(delete(org + "/members/" + engineerId).header(HttpHeaders.AUTHORIZATION, owner.bearer()))
+                .andExpect(status().isOk());
+        mvc.perform(toggle(org + path, engineer, true)).andExpect(status().isNotFound());
+        mvc.perform(toggle(org + path, owner, true)).andExpect(status().isOk());
+        for (String metric : new String[]{"/history", "/latency"}) {
+            String range = path + metric + "?from=" + Instant.now().minusSeconds(300) + "&to=" + Instant.now();
+            mvc.perform(get(other + range).header(HttpHeaders.AUTHORIZATION, owner.bearer())).andExpect(status().isNotFound());
+            mvc.perform(get(org + range).header(HttpHeaders.AUTHORIZATION, engineer.bearer())).andExpect(status().isNotFound());
+            mvc.perform(get(org + range).header(HttpHeaders.AUTHORIZATION, viewer.bearer())).andExpect(status().isOk());
+        }
+    }
+
+    private MockHttpServletRequestBuilder toggle(String path, Session actor, boolean active) {
+        return patch(path).header(HttpHeaders.AUTHORIZATION, actor.bearer())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"active\":" + active + "}");
+    }
+
+    private MockHttpServletRequestBuilder catalogPost(String path, Session actor, String body) {
+        return post(path).header(HttpHeaders.AUTHORIZATION, actor.bearer()).contentType(MediaType.APPLICATION_JSON).content(body);
+    }
+
+    private String createItem(String path, Session actor, String body) throws Exception {
+        var result = mvc.perform(catalogPost(path, actor, body)).andExpect(status().isOk()).andReturn();
+        return json.readTree(result.getResponse().getContentAsString()).get("data").asText();
     }
 
     private String createOrganization(Session session, String name) throws Exception {

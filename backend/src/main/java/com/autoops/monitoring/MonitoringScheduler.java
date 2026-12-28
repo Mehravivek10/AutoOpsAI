@@ -45,13 +45,13 @@ public class MonitoringScheduler {
         UUID rid = resource.getId();
         if (collectors.containsKey(rid)) return;
 
-        long active = collectors.values().stream().filter(collector -> collector.ownerId().equals(resource.getUserId())).count();
-        if (active >= limits.forUser(resource.getUserId()).maxActive()) {
-            log.warn("Monitoring quota reached for account {}, skipping resource {}", resource.getUserId(), rid);
+        long active = collectors.values().stream().filter(collector -> collector.ownerId().equals(resource.quotaAccount())).count();
+        if (active >= limits.forUser(resource.quotaAccount()).maxActive()) {
+            log.warn("Monitoring quota reached for account {}, skipping resource {}", resource.quotaAccount(), rid);
             return;
         }
 
-        var owner = userRepository.findById(resource.getUserId()).filter(user -> user.isEnabled()).orElse(null);
+        var owner = userRepository.findById(resource.quotaAccount()).filter(user -> user.isEnabled()).orElse(null);
         if (owner == null) {
             return;
         }
@@ -61,9 +61,9 @@ public class MonitoringScheduler {
 
         MetricCollector collector = new MetricCollector(rid,
                 dashboardRepository.findByResourceId(rid).stream().findFirst().map(d -> d.getId()).orElse(null),
-                owner.getUsername(), persistenceService, eventPublisher);
+                resource.getOrganizationId() == null ? owner.getUsername() : null, persistenceService, eventPublisher);
         collector.subscribe(monitor.monitor(resource, interval));
-        collectors.put(rid, new Collector(resource.getUserId(), collector));
+        collectors.put(rid, new Collector(resource.quotaAccount(), collector));
         log.info("Started monitoring for resourceId={} interval={}s", rid, interval);
     }
 

@@ -22,7 +22,7 @@ public class AlertRuleService {
 
   public AlertRuleEntity create(AlertDTO.CreateRequest request, Long userId) {
     var resource = resourceRepository.findById(request.resourceId()).orElseThrow(() -> new ResourceNotFoundException("Resource not found"));
-    if (!resource.getUserId().equals(userId)) throw new AccessDeniedException("Forbidden");
+    if (!userId.equals(resource.getUserId())) throw new AccessDeniedException("Forbidden");
     if (!("GT".equals(request.operator()) || "LT".equals(request.operator()) || "EQ".equals(request.operator()))) {
       throw new com.autoops.exception.ValidationException("Operator must be GT, LT or EQ");
     }

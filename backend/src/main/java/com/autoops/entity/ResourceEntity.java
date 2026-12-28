@@ -21,7 +21,25 @@ public class ResourceEntity {
     @Column(columnDefinition = "uuid")
     private UUID id = UUID.randomUUID();
 
-    @Column(name = "user_id", nullable = false)
+    @Column(name = "organization_id")
+    private UUID organizationId;
+
+    @Column(name = "service_id")
+    private UUID serviceId;
+
+    @Column(name = "sponsor_id")
+    private Long sponsorId;
+
+    public void assignService(UUID organizationId, UUID serviceId, Long sponsorId) {
+        this.organizationId = organizationId;
+        this.serviceId = serviceId;
+        this.sponsorId = sponsorId;
+    }
+
+    public UUID getOrganizationId() { return organizationId; }
+    public Long quotaAccount() { return sponsorId == null ? userId : sponsorId; }
+
+    @Column(name = "user_id")
     private Long userId;
 
     @Column(name = "resource_name", nullable = false)

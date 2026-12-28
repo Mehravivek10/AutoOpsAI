@@ -43,7 +43,7 @@ public class DashboardService {
 
     public List<DashboardDTOs.DashboardResponse> getByResource(UUID resourceId, Long userId) {
         var resource = resourceRepository.findById(resourceId).orElseThrow(() -> new ResourceNotFoundException("Resource not found"));
-        if (!resource.getUserId().equals(userId)) throw new AccessDeniedException("Forbidden");
+        if (!userId.equals(resource.getUserId())) throw new AccessDeniedException("Forbidden");
         return dashboardRepository.findByResourceIdAndUserId(resourceId, userId).stream()
                 .map(DashboardMapper::toResponse).toList();
     }

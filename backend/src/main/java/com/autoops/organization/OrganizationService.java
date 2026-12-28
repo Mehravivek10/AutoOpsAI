@@ -26,7 +26,10 @@ public class OrganizationService {
     private final JdbcTemplate jdbc;
     private final TimeSeriesService history;
 
-    public OrganizationService(JdbcTemplate jdbc, TimeSeriesService history) {
+    private final Catalog catalog;
+
+    public OrganizationService(JdbcTemplate jdbc, TimeSeriesService history, Catalog catalog) {
+        this.catalog = catalog;
         this.jdbc = jdbc;
         this.history = history;
     }
@@ -84,7 +87,7 @@ public class OrganizationService {
                     row.getLong("user_id") == actorId, checked == null ? null : checked.toInstant(),
                     row.getObject("metric_value", Double.class));
         }, id, access.personalOwner());
-        return new Workspace(access.organization(id), members, monitors);
+        return new Workspace(access.organization(id), members, monitors, catalog.read(id, access.role() != Role.VIEWER));
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -93,12 +96,12 @@ public class OrganizationService {
         if (!Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS (
                     SELECT 1 FROM resources r WHERE r.id = ? AND (
-                        r.user_id = ? OR EXISTS (
+                        r.user_id = ? OR r.organization_id = ? OR EXISTS (
                             SELECT 1 FROM organization_monitors om WHERE om.organization_id = ? AND om.resource_id = r.id
                         )
                     )
                 )
-                """, Boolean.class, resourceId, access.personalOwner(), id))) {
+                """, Boolean.class, resourceId, access.personalOwner(), id, id))) {
             throw notFound("Monitor not found");
         }
         return history.resource(resourceId, "AVAILABILITY", from, to);
@@ -190,18 +193,20 @@ public class OrganizationService {
     }
 
     private Access lockTeam(UUID id, long actorId) {
+        var access = lockWorkspace(id, actorId);
+        if (access.personalOwner() != null) throw new AccessDeniedException("Personal workspaces are private");
+        return access;
+    }
+
+    Access lockWorkspace(UUID id, long actorId) {
         // Check before taking a lock, then recheck after locking against concurrent membership changes.
         requireAccess(id, actorId);
         jdbc.query("SELECT id FROM organizations WHERE id = ? FOR UPDATE",
                 (row, index) -> row.getObject(1, UUID.class), id);
-        var access = requireAccess(id, actorId);
-        if (access.personalOwner() != null) {
-            throw new AccessDeniedException("Personal workspaces are private");
-        }
-        return access;
+        return requireAccess(id, actorId);
     }
 
-    private Access requireAccess(UUID id, long actorId) {
+    Access requireAccess(UUID id, long actorId) {
         return jdbc.query("""
                 SELECT o.name, o.personal_owner_id, m.role
                 FROM organization_memberships m JOIN organizations o ON o.id = m.organization_id
@@ -215,7 +220,7 @@ public class OrganizationService {
         return new ResponseStatusException(HttpStatus.NOT_FOUND, message);
     }
 
-    private record Access(String name, Long personalOwner, Role role) {
+    record Access(String name, Long personalOwner, Role role) {
         Organization organization(UUID id) {
             return new Organization(id, name, personalOwner != null, role);
         }
@@ -224,5 +229,5 @@ public class OrganizationService {
     public record Organization(UUID id, String name, boolean personal, Role role) {}
     public record Member(long id, String username, Role role) {}
     public record Monitor(UUID id, String name, String type, String status, boolean owned, Instant checked, Double availability) {}
-    public record Workspace(Organization organization, List<Member> members, List<Monitor> monitors) {}
+    public record Workspace(Organization organization, List<Member> members, List<Monitor> monitors, Catalog.Snapshot catalog) {}
 }

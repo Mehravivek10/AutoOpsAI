@@ -1,3 +1,4 @@
+import ServiceCatalog from './ServiceCatalog'
 import { useEffect, useState } from 'react'
 import {
   Alert, Box, Button, Card, CardContent, Chip, MenuItem, Stack,
@@ -183,6 +184,7 @@ function Workspace({ workspace, mutate, pending }) {
           <Button type="submit" disabled={pending || !name.trim() || name.trim() === organization.name}>Rename</Button>
         </Stack>
       )}
+      <ServiceCatalog workspace={workspace} mutate={mutate} pending={pending} />
       <MemberList workspace={workspace} mutate={mutate} pending={pending} />
       <MonitorList workspace={workspace} mutate={mutate} pending={pending} />
     </Stack>
@@ -212,7 +214,7 @@ export default function Organizations() {
   useEffect(() => {
     if (!selectedId) return
     const controller = new AbortController()
-    ApiClient.get(endpoint + '/' + selectedId, { signal: controller.signal }).then(({ data }) => {
+    const load = () => ApiClient.get(endpoint + '/' + selectedId, { signal: controller.signal }).then(({ data }) => {
       if (!controller.signal.aborted) setSnapshot({ id: selectedId, data: data.data })
     }).catch(() => {
       if (!controller.signal.aborted) {
@@ -220,7 +222,9 @@ export default function Organizations() {
         setError('Could not load this organization.')
       }
     })
-    return () => controller.abort()
+    void load()
+    const timer = setInterval(load, 30000)
+    return () => { clearInterval(timer); controller.abort() }
   }, [selectedId, revision])
 
   async function mutate(action) {
@@ -231,7 +235,7 @@ export default function Organizations() {
       setRevision((previous) => previous + 1)
       return true
     } catch (problem) {
-      setError(problem.response?.data?.error || 'Could not save the change.')
+      setError(problem.response?.data?.message || problem.response?.data?.error || 'Could not save the change.')
       return false
     } finally {
       setPending(false)

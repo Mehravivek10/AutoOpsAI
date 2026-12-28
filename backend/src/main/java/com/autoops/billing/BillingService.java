@@ -177,7 +177,7 @@ public class BillingService {
             account.updateSubscription(selected.plan(), selected.plan() == BillingPlan.STARTER ? status : selected.status(),
                     selected.until());
             if (previous != selected.plan()) {
-                var active = resources.findByUserIdAndStatus(userId, ResourceStatus.ACTIVE, OLDEST);
+                var active = resources.findSponsoredActive(userId, ResourceStatus.ACTIVE, OLDEST);
                 active.stream().skip(limits.forPlan(selected.plan()).maxActive())
                         .forEach(resource -> resource.setStatus(ResourceStatus.INACTIVE));
                 events.publishEvent(new DashboardEvents.MonitoringChanged(userId, null));

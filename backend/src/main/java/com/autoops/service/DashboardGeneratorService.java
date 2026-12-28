@@ -63,7 +63,7 @@ public class DashboardGeneratorService {
         log.info("Dashboard generation started for resourceId={}", resourceId);
         ResourceEntity resource = resourceRepository.findById(resourceId)
                 .orElseThrow(() -> new com.autoops.exception.ResourceNotFoundException("Resource not found"));
-        if (!resource.getUserId().equals(initiatingUserId)) {
+        if (!initiatingUserId.equals(resource.getUserId())) {
             throw new org.springframework.security.access.AccessDeniedException("Forbidden");
         }
         try {

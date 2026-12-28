@@ -40,7 +40,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "app.monitor.max-active=1"
 })
 @AutoConfigureMockMvc
-@Sql(scripts = {"/db/migration/V17__add_beta_invitations.sql", "/db/migration/V18__add_organizations.sql"}, executionPhase = Sql.ExecutionPhase.BEFORE_TEST_CLASS)
+@Sql(scripts = {"/db/migration/V17__add_beta_invitations.sql", "/db/migration/V18__add_organizations.sql", "/db/migration/V19__service_catalog.sql"}, executionPhase = Sql.ExecutionPhase.BEFORE_TEST_CLASS)
 class DeploymentLimitsIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;

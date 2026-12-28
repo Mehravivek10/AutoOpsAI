@@ -4,6 +4,7 @@ AutoOpsAI monitors public websites and JSON APIs. Use it to see when an endpoint
 
 ## What you can do
 
+- **Organize team monitoring.** In **Settings → Organizations and access**, select an organization, create a project and environment, and register a service. Add an HTTP check to view availability and response time with your team. See [service ownership and permissions](docs/ORGANIZATIONS.md#service-catalog).
 - **Monitor endpoints.** Add a public website or API, choose a polling interval, and inspect availability, latency, HTTP status, and numeric JSON fields.
 - **Catch silent feed failures.** Configure a source timestamp or required JSON fields. The monitor records when a feed fails, when the failure changes, and when a passing poll confirms recovery.
 - **Explore history.** The workspace overview uses real account-owned data for the selected range. The metric explorer provides recent samples and time-range history. The workspace requires an account.

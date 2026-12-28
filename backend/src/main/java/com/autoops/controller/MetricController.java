@@ -101,7 +101,7 @@ public class MetricController {
         var user = authUtil.getCurrentUser().orElseThrow();
         ResourceEntity resource = resourceRepository.findById(resourceId)
                 .orElseThrow(() -> new com.autoops.exception.ResourceNotFoundException("Resource not found"));
-        if (!resource.getUserId().equals(user.getId())) {
+        if (!user.getId().equals(resource.getUserId())) {
             throw new org.springframework.security.access.AccessDeniedException("Forbidden");
         }
         return resource;
