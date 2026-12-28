@@ -1,0 +1,7 @@
+CREATE TABLE beta_invitations (
+    token_digest VARCHAR(43) PRIMARY KEY,
+    username VARCHAR(150) NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    redeemed_at TIMESTAMP WITH TIME ZONE
+);

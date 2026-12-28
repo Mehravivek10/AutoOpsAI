@@ -33,6 +33,11 @@ public final class ResourceDTOs {
     }
 
     public static class UpdateResourceRequest {
+        private BusinessImpact businessImpact;
+
+        public BusinessImpact getBusinessImpact() { return businessImpact; }
+        public void setBusinessImpact(BusinessImpact businessImpact) { this.businessImpact = businessImpact; }
+
         private FeedChecks feedChecks;
 
         public FeedChecks getFeedChecks() { return feedChecks; }
@@ -53,6 +58,11 @@ public final class ResourceDTOs {
     }
 
     public static class ResourceResponse {
+        private BusinessImpact businessImpact;
+
+        public BusinessImpact getBusinessImpact() { return businessImpact; }
+        public void setBusinessImpact(BusinessImpact businessImpact) { this.businessImpact = businessImpact; }
+
         private FeedChecks feedChecks;
 
         public FeedChecks getFeedChecks() { return feedChecks; }

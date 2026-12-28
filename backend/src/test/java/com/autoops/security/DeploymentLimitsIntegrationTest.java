@@ -12,6 +12,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -39,6 +40,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "app.monitor.max-active=1"
 })
 @AutoConfigureMockMvc
+@Sql(scripts = {"/db/migration/V17__add_beta_invitations.sql", "/db/migration/V18__add_organizations.sql"}, executionPhase = Sql.ExecutionPhase.BEFORE_TEST_CLASS)
 class DeploymentLimitsIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
@@ -153,11 +155,12 @@ class DeploymentLimitsIntegrationTest {
     }
 
     private MockHttpServletRequestBuilder auth(String path, String remoteAddress, String username) {
+        String code = path.equals("/register") ? TestInvitations.issue(jdbc, username) : "";
         return post("/api/auth" + path).header(SecurityConfig.BROWSER_AUTH_HEADER, "1")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                        {"username":"%s","password":"test-only-password"}
-                        """.formatted(username))
+                        {"username":"%s","password":"test-only-password","invitationCode":"%s"}
+                        """.formatted(username, code))
                 .with(request -> {
                     request.setRemoteAddr(remoteAddress);
                     return request;

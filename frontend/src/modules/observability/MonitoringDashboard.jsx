@@ -1,24 +1,23 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  Activity, ArrowRight, Bell, ChevronDown, CircleAlert, Clock3, Database, FileText, LayoutDashboard,
-  LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, Sun, X,
+  Activity, ArrowRight, ChevronDown, CircleAlert, Clock3, Database, FileText, LayoutDashboard,
+  LogOut, Menu, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, X,
 } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { useTheme } from '@mui/material/styles'
 import useDashboardPolling from '../dashboard/useDashboardPolling'
 import { useAuthStore } from '../../store/authStore'
 import ApiClient from '../../services/api/ApiClient'
 import { signOut } from '../../services/api/SessionService'
 import { API_ENDPOINTS } from '../../services/api/ApiEndpoints'
 import ROUTES from '../../routes/RouteConstants'
-import { demoOverview, ranges } from './overviewData'
+import { ranges } from './overviewData'
 import { IncidentFeed, Sparkline, TelemetryChart, UptimeHistory } from './DashboardCharts'
 import { ProductLogo, StatusDot } from './ui'
 import { monoClass, number, panelClass, statusLabels } from './display'
 
 const navigation = [
   ['Overview', LayoutDashboard], ['Monitors', Activity], ['Incidents', CircleAlert],
-  ['Logs', FileText], ['Alerts', Bell], ['Settings', Settings],
+  ['Check activity', FileText], ['Settings', Settings],
 ]
 const filters = [['all', 'All'], ['up', 'Operational'], ['degraded', 'Degraded'], ['down', 'Down']]
 const time = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' })
@@ -35,11 +34,11 @@ function RangePicker({ value, onChange }) {
   )
 }
 
-function Sidebar({ demo, collapsed, onCollapse, section, onSection, username, mobile, setMobile, onSignOut }) {
+function Sidebar({ collapsed, onCollapse, section, onSection, username, mobile, setMobile, onSignOut }) {
   return (
     <>
       {mobile && <button aria-label="Close menu" className="fixed inset-0 z-30 border-0 bg-black/65 lg:hidden" onClick={() => setMobile(false)} />}
-      <aside className={`fixed inset-y-0 left-0 z-40 flex w-[240px] flex-col gap-5 border-r border-solid border-edge bg-panel p-3
+      <aside className={`fixed inset-y-0 left-0 z-40 flex w-[240px] flex-col gap-5 border-r border-solid border-edge bg-sidebar p-3
         lg:sticky lg:top-0 lg:z-10 lg:h-dvh ${collapsed ? 'lg:w-[65px]' : 'lg:w-[240px]'} ${mobile ? 'flex' : 'hidden lg:flex'}`}>
         <div className={`flex min-h-10 items-center gap-2 ${collapsed ? 'lg:justify-center' : 'justify-between'}`}>
           <div className={collapsed ? 'lg:hidden' : ''}><ProductLogo /></div>
@@ -51,10 +50,10 @@ function Sidebar({ demo, collapsed, onCollapse, section, onSection, username, mo
         </div>
         <details className={`relative rounded-md border border-solid border-edge bg-canvas ${collapsed ? 'lg:hidden' : ''}`}>
           <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between px-2.5 text-xs font-semibold">
-            {demo ? 'Demo workspace' : 'My workspace'}<ChevronDown size={13} aria-hidden="true" />
+            My workspace<ChevronDown size={13} aria-hidden="true" />
           </summary>
           <div className="grid gap-1 border-t border-solid border-edge p-1.5">
-            <Link to={demo ? ROUTES.DASHBOARD_HUB : ROUTES.DEMO} className="ops-button">{demo ? 'My workspace' : 'Demo workspace'}</Link>
+            <Link to={ROUTES.ORGANIZATIONS} className="ops-button">Organizations</Link>
             <Link to={ROUTES.LIVE_DATA} className="ops-button">Live data catalog</Link>
           </div>
         </details>
@@ -71,9 +70,9 @@ function Sidebar({ demo, collapsed, onCollapse, section, onSection, username, mo
           <div className={`flex items-center gap-2 ${collapsed ? 'lg:justify-center' : ''}`}>
             <span className="grid size-8 shrink-0 place-items-center rounded-md border border-solid border-edge bg-canvas text-sm font-semibold" aria-hidden="true">{username[0]?.toUpperCase()}</span>
             <div className={`min-w-0 flex-1 ${collapsed ? 'lg:hidden' : ''}`}>
-              <p className="truncate text-xs font-semibold">{username}</p><p className="text-[10px] text-muted">{demo ? 'Preview' : 'Signed in'}</p>
+              <p className="truncate text-xs font-semibold">{username}</p><p className="text-[10px] text-muted">Signed in</p>
             </div>
-            {!demo && <button type="button" aria-label="Sign out" className={`ops-button min-h-8! px-2! ${collapsed ? 'lg:hidden!' : ''}`} onClick={onSignOut}><LogOut size={14} /></button>}
+            <button type="button" aria-label="Sign out" className={`ops-button min-h-8! px-2! ${collapsed ? 'lg:hidden!' : ''}`} onClick={onSignOut}><LogOut size={14} /></button>
           </div>
         </div>
       </aside>
@@ -81,12 +80,12 @@ function Sidebar({ demo, collapsed, onCollapse, section, onSection, username, mo
   )
 }
 
-function Summary({ data, demo, range }) {
+function Summary({ data, range }) {
   const items = [
     ['Overall uptime', data?.summary.uptime, '%', data?.telemetry.map((point) => point.errorRate == null ? null : 100 - point.errorRate), range + ' window', 'var(--ops-chart-volume)'],
     ['Avg response time', data?.summary.averageLatency, ' ms', data?.telemetry.map((point) => point.mean), range + ' window', 'var(--ops-chart-latency)'],
     ['Active incidents', data?.summary.incidents, '', [], 'Current'],
-    [demo ? 'Avg requests/min' : 'Checks/min', data?.summary.checksPerMinute, '', data?.telemetry.map((point) => point.checks), range + ' window', 'var(--ops-chart-volume)'],
+    ['Checks/min', data?.summary.checksPerMinute, '', data?.telemetry.map((point) => point.checks), range + ' window', 'var(--ops-chart-volume)'],
   ]
   return (
     <section aria-label="Monitoring summary" className="grid grid-cols-2 gap-2.5 xl:grid-cols-4">
@@ -104,11 +103,11 @@ function Summary({ data, demo, range }) {
   )
 }
 
-function EndpointsTable({ endpoints, filter, setFilter, query, setQuery, searchRef, demo }) {
+function EndpointsTable({ endpoints, filter, setFilter, query, setQuery, searchRef }) {
   const search = query.trim().toLowerCase()
   const rows = endpoints.filter((item) => (filter === 'all' || item.status === filter)
-    && [item.name, item.url, item.region].some((value) => value?.toLowerCase().includes(search)))
-  const headers = ['Service / endpoint', 'Health', 'Method', 'Region', 'Last check', 'SSL expiry', 'Response time', '24h uptime']
+    && [item.name, item.url].some((value) => value?.toLowerCase().includes(search)))
+  const headers = ['Service / endpoint', 'Health', 'Method', 'Last check', 'Response time', '24h uptime']
   const td = 'border-t border-solid border-edge px-3 py-2.5 align-middle'
   return (
     <section className={panelClass} aria-labelledby="endpoint-title">
@@ -137,7 +136,7 @@ function EndpointsTable({ endpoints, filter, setFilter, query, setQuery, searchR
             {rows.map((item) => {
               const status = <span className="inline-flex items-center gap-2 whitespace-nowrap"><StatusDot status={item.status} />{statusLabels[item.status]}</span>
               const endpoint = <>
-                {demo ? <strong className="font-semibold">{item.name}</strong> : <Link to={ROUTES.MONITORS} state={{ resourceId: item.id }} className="font-semibold hover:underline">{item.name}</Link>}
+                <Link to={ROUTES.MONITORS} state={{ resourceId: item.id }} className="font-semibold hover:underline">{item.name}</Link>
                 <div title={item.url} className={`${monoClass} max-w-[27ch] truncate text-[10px] text-muted sm:max-w-[39ch]`}>{item.url}</div>
               </>
               const latency = item.latency == null ? '—' : `${number.format(item.latency)} ms`
@@ -147,9 +146,7 @@ function EndpointsTable({ endpoints, filter, setFilter, query, setQuery, searchR
                   <th scope="row" className={`${td} font-normal`}>{endpoint}</th>
                   <td className={td}>{status}</td>
                   <td className={`${td} ${monoClass}`}>{item.method || '—'}</td>
-                  <td className={`${td} ${monoClass} whitespace-nowrap`}>{item.region || '—'}</td>
                   <td className={`${td} ${monoClass} whitespace-nowrap text-muted`}>{timeLabel(item.checked)}</td>
-                  <td className={`${td} ${monoClass} whitespace-nowrap`}>{item.sslDays == null ? '—' : `${item.sslDays} days`}</td>
                   <td className={`${td} ${monoClass} whitespace-nowrap`}>{latency}</td>
                   <td className={`${td} ${monoClass} whitespace-nowrap`}>{percent}</td>
                 </tr>
@@ -165,9 +162,7 @@ function EndpointsTable({ endpoints, filter, setFilter, query, setQuery, searchR
   )
 }
 
-export default function MonitoringDashboard({ demo = false, onThemeToggle }) {
-  const mode = useTheme().palette.mode
-  const light = mode === 'light'
+export default function MonitoringDashboard() {
   const session = useAuthStore((state) => state.session)
   const [searchParams, setSearchParams] = useSearchParams()
   const requestedView = searchParams.get('view')
@@ -176,15 +171,13 @@ export default function MonitoringDashboard({ demo = false, onThemeToggle }) {
     setSearchParams(view === 'Overview' ? {} : { view }, { replace: true })
   }, [setSearchParams])
   const [range, setRange] = useState('24h')
+  const [initialTime] = useState(Date.now)
   const [telemetryMetric, setTelemetryMetric] = useState('throughput')
   const [enabled, setEnabled] = useState(true)
-  const [environment, setEnvironment] = useState('Production')
   const [collapsed, setCollapsed] = useState(false)
   const [mobile, setMobile] = useState(false)
   const [filter, setFilter] = useState('all')
   const [query, setQuery] = useState('')
-  const [demoStartedAt] = useState(Date.now)
-  const [now, setNow] = useState(demoStartedAt)
   const [remote, setRemote] = useState(null)
   const [error, setError] = useState('')
   const searchRef = useRef(null)
@@ -214,10 +207,6 @@ export default function MonitoringDashboard({ demo = false, onThemeToggle }) {
   }, [setSection])
 
   const load = useCallback(async (signal) => {
-    if (demo) {
-      setNow(Date.now())
-      return
-    }
     try {
       const { data } = await ApiClient.get(API_ENDPOINTS.WORKSPACE_OVERVIEW, { params: { range }, signal })
       if (!signal.aborted) {
@@ -227,11 +216,9 @@ export default function MonitoringDashboard({ demo = false, onThemeToggle }) {
     } catch (err) {
       if (!signal.aborted) setError(err.response?.data?.error || 'Unable to load workspace telemetry.')
     }
-  }, [demo, range])
+  }, [range])
   useDashboardPolling(load, enabled, 0)
-  const simulated = useMemo(() => demo ? demoOverview(range, environment, now, demoStartedAt) : null,
-    [demo, range, environment, now, demoStartedAt])
-  const data = demo ? simulated : remote?.range === range ? remote.data : null
+  const data = remote?.range === range ? remote.data : null
   const endpoints = data?.endpoints ?? []
   const checked = [...endpoints].filter((item) => item.checked).sort((a, b) => Date.parse(b.checked) - Date.parse(a.checked))
 
@@ -245,26 +232,20 @@ export default function MonitoringDashboard({ demo = false, onThemeToggle }) {
 
   return (
     <div className="ops-ui min-h-screen lg:flex">
-      <Sidebar demo={demo} collapsed={collapsed} onCollapse={() => setCollapsed(!collapsed)}
-        section={section} onSection={setSection} username={demo ? 'Demo operator' : session?.username || 'Operator'}
+      <Sidebar collapsed={collapsed} onCollapse={() => setCollapsed(!collapsed)}
+        section={section} onSection={setSection} username={session.username}
         mobile={mobile} setMobile={setMobile} onSignOut={logout} />
       <div className="min-w-0 flex-1 bg-rail">
         <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 border-b border-solid border-edge bg-canvas/95 px-3 py-2.5 backdrop-blur-md sm:px-5">
           <div className="flex items-center gap-2.5">
             <button type="button" aria-label="Open sidebar" className="ops-button min-h-8! px-2! lg:hidden!" onClick={() => setMobile(true)}><Menu size={16} /></button>
-            <Link to={demo ? ROUTES.HOME : ROUTES.DASHBOARD_HUB} className="text-xs text-muted!">{demo ? 'Demo' : 'Workspace'}</Link>
+            <Link to={ROUTES.DASHBOARD_HUB} className="text-xs text-muted!">Workspace</Link>
             <span className="text-xs text-muted">/</span><span className="text-xs font-semibold">{section}</span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {demo && <select className="ops-control text-xs!" aria-label="Environment" value={environment} onChange={(event) => setEnvironment(event.target.value)}>
-              <option>Production</option><option>Staging</option>
-            </select>}
             <RangePicker value={range} onChange={setRange} />
             <button type="button" role="switch" aria-label="Live refresh" aria-checked={enabled} onClick={() => setEnabled(!enabled)}
               className="ops-button min-h-9! px-2.5!"><StatusDot status={enabled ? 'up' : 'paused'} pulse={enabled} />{enabled ? 'Live' : 'Paused'}</button>
-            <button type="button" className="ops-button min-h-9! px-2.5!" aria-label={light ? 'Switch to dark mode' : 'Switch to light mode'} onClick={onThemeToggle}>
-              {light ? <Moon size={15} /> : <Sun size={15} />}
-            </button>
             <Link to={ROUTES.RESOURCE_ONBOARD} className="ops-button ops-button-primary min-h-9! px-2.5!"><Plus size={15} aria-hidden="true" />New Monitor</Link>
           </div>
         </header>
@@ -273,32 +254,29 @@ export default function MonitoringDashboard({ demo = false, onThemeToggle }) {
           <div className="flex flex-wrap items-end justify-between gap-2">
             <div className="grid gap-1">
               <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{section === 'Overview' ? 'Monitoring overview' : section}</h1>
-              <p className="text-xs text-muted">{demo ? `Simulated telemetry · ${environment}` : 'Account-owned monitors and check results'}</p>
+              <p className="text-xs text-muted">Account-owned monitors and check results</p>
             </div>
-            {!demo && <Link to={ROUTES.LIVE_DATA} className="ops-button min-h-9!"><Database size={14} aria-hidden="true" />Live data</Link>}
+            <Link to={ROUTES.LIVE_DATA} className="ops-button min-h-9!"><Database size={14} aria-hidden="true" />Live data</Link>
           </div>
 
           {error && <p role="alert" className={`${panelClass} p-3 text-sm`}>{error}</p>}
-          {!demo && !data && !error && <p role="status" className="text-sm text-muted">Loading workspace telemetry…</p>}
+          {!data && !error && <p role="status" className="text-sm text-muted">Loading workspace telemetry…</p>}
           {section === 'Overview' && <>
-            <Summary data={data} demo={demo} range={range} />
+            <Summary data={data} range={range} />
             <div className="grid min-w-0 gap-3 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-              <TelemetryChart data={data?.telemetry || []} range={range} windowEnd={data?.to || now}
-                metric={telemetryMetric} onMetricChange={setTelemetryMetric} demo={demo} />
+              <TelemetryChart data={data?.telemetry || []} range={range} windowEnd={data?.to ?? initialTime}
+                metric={telemetryMetric} onMetricChange={setTelemetryMetric} />
               <div className="grid min-w-0 content-start gap-3">
                 <IncidentFeed endpoints={endpoints} />
-                <UptimeHistory days={data?.uptime || []} now={data?.to || now} />
+                <UptimeHistory days={data?.uptime || []} now={data?.to ?? initialTime} />
               </div>
             </div>
           </>}
           {showTable && <EndpointsTable endpoints={endpoints} filter={filter} setFilter={setFilter}
-            query={query} setQuery={setQuery} searchRef={searchRef} demo={demo} />}
-          {section === 'Monitors' && !demo && <Link to={ROUTES.MONITORS} className="ops-button justify-self-start">Manage monitor settings <ArrowRight size={14} /></Link>}
-          {['Incidents', 'Alerts'].includes(section) && <>
-            <IncidentFeed endpoints={endpoints} />
-            {section === 'Alerts' && <p className="text-xs text-muted">This feed shows current check failures. Delivery channels are not configured here.</p>}
-          </>}
-          {section === 'Logs' && <section className={`${panelClass} p-4`}>
+            query={query} setQuery={setQuery} searchRef={searchRef} />}
+          {section === 'Monitors' && <Link to={ROUTES.MONITORS} className="ops-button justify-self-start">Manage monitor settings <ArrowRight size={14} /></Link>}
+          {section === 'Incidents' && <IncidentFeed endpoints={endpoints} />}
+          {section === 'Check activity' && <section className={`${panelClass} p-4`}>
             <h2 className="mb-3! text-sm font-semibold">Latest check activity</h2>
             {!checked.length && <p className="text-sm text-muted">No checks have been recorded.</p>}
             <ul className="grid gap-2">
@@ -309,11 +287,10 @@ export default function MonitoringDashboard({ demo = false, onThemeToggle }) {
             </ul>
           </section>}
           {section === 'Settings' && <section className={`${panelClass} grid gap-3 p-4`}>
-            <h2 className="text-sm font-semibold">Appearance</h2>
-            <button type="button" className="ops-button justify-self-start" onClick={onThemeToggle}>{light ? 'Use dark mode' : 'Use light mode'}</button>
-            {!demo && <Link to={ROUTES.BILLING} className="ops-button justify-self-start">Plans and billing</Link>}
-            {!demo && <Link to={ROUTES.INTEGRATIONS} className="ops-button justify-self-start">Integrations</Link>}
-            {!demo && <button type="button" className="ops-button justify-self-start" onClick={logout}><LogOut size={14} />Sign out</button>}
+            <Link to={ROUTES.ORGANIZATIONS} className="ops-button justify-self-start">Organizations and access</Link>
+            <Link to={ROUTES.BILLING} className="ops-button justify-self-start">Plans and billing</Link>
+            <Link to={ROUTES.INTEGRATIONS} className="ops-button justify-self-start">Integrations</Link>
+            <button type="button" className="ops-button justify-self-start" onClick={logout}><LogOut size={14} />Sign out</button>
           </section>}
         </main>
       </div>

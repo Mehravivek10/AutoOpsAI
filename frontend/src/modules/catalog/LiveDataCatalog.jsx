@@ -4,7 +4,6 @@ import { Link } from 'react-router-dom'
 import TimeRangeHistory from '../dashboard/components/TimeRangeHistory'
 import useDashboardPolling from '../dashboard/useDashboardPolling'
 import Brand from '../../shared/components/Brand'
-import ThemeModeButton from '../../shared/components/ThemeModeButton'
 import ApiClient from '../../services/api/ApiClient'
 import { API_ENDPOINTS } from '../../services/api/ApiEndpoints'
 import ROUTES from '../../routes/RouteConstants'
@@ -12,7 +11,7 @@ import ROUTES from '../../routes/RouteConstants'
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 const statusLabel = { AVAILABLE: 'Last poll passed', PARTIAL: 'Partial response', UNAVAILABLE: 'Feed unavailable' }
 
-export default function LiveDataCatalog({ onThemeToggle }) {
+export default function LiveDataCatalog() {
   const [feeds, setFeeds] = useState(null)
   const [error, setError] = useState('')
   const [requestedFeed, setRequestedFeed] = useState(null)
@@ -39,7 +38,6 @@ export default function LiveDataCatalog({ onThemeToggle }) {
         <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={1.5}>
           <Brand />
           <Stack direction="row" flexWrap="wrap" gap={1}>
-            <ThemeModeButton onClick={onThemeToggle} />
             <Button component={Link} to={ROUTES.DASHBOARD_HUB} variant="outlined" color="inherit">Workspace</Button>
           </Stack>
         </Stack>

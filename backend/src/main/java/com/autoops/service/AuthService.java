@@ -5,12 +5,14 @@ import com.autoops.entity.RefreshToken;
 import com.autoops.entity.User;
 import com.autoops.exception.UnauthorizedException;
 import com.autoops.exception.ValidationException;
+import com.autoops.organization.OrganizationService;
 import com.autoops.repository.RefreshTokenRepository;
 import com.autoops.repository.UserRepository;
 import com.autoops.security.JwtUtils;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.AuthenticationException;
@@ -37,10 +39,13 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final AuthenticationManager authenticationManager;
     private final JwtUtils jwtUtils;
+    private final JdbcTemplate jdbc;
+    private final OrganizationService organizations;
     private final long refreshExpirationMs;
 
     public AuthService(UserRepository users, RefreshTokenRepository refreshTokens,
                        PasswordEncoder passwordEncoder, AuthenticationManager authenticationManager, JwtUtils jwtUtils,
+                       JdbcTemplate jdbc, OrganizationService organizations,
                        @Value("${jwt.refresh-expiration-ms}") long refreshExpirationMs) {
         if (refreshExpirationMs < 1000) {
             throw new IllegalArgumentException("Refresh token lifetime must be at least one second");
@@ -50,6 +55,8 @@ public class AuthService {
         this.passwordEncoder = passwordEncoder;
         this.authenticationManager = authenticationManager;
         this.jwtUtils = jwtUtils;
+        this.jdbc = jdbc;
+        this.organizations = organizations;
         this.refreshExpirationMs = refreshExpirationMs;
     }
 
@@ -58,6 +65,7 @@ public class AuthService {
         if (passwordTooLong(request.password())) {
             throw new ValidationException("Password must contain at most 72 UTF-8 bytes");
         }
+        redeemInvitation(request);
         User user = new User();
         user.setUsername(request.username());
         user.setPassword(passwordEncoder.encode(request.password()));
@@ -67,7 +75,23 @@ public class AuthService {
         } catch (DataIntegrityViolationException ex) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Username already exists", ex);
         }
+        organizations.createPersonal(user.getId());
         return startSession(user);
+    }
+
+    private void redeemInvitation(AuthDTOs.RegisterRequest request) {
+        String code = request.invitationCode();
+        if (code == null || !code.matches("[0-9a-f]{64}")) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "A valid invitation is required");
+        }
+        int redeemed = jdbc.update("""
+                UPDATE beta_invitations SET redeemed_at = CURRENT_TIMESTAMP
+                WHERE token_digest = ? AND username = ? AND redeemed_at IS NULL
+                  AND expires_at > CURRENT_TIMESTAMP
+                """, hash(code), request.username());
+        if (redeemed != 1) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "A valid invitation is required");
+        }
     }
 
     @Transactional

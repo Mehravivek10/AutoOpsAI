@@ -22,7 +22,7 @@ cd backend
 ./mvnw spring-boot:run
 ```
 
-Start the frontend from `frontend` with `npm run dev` and open [AutoOpsAI](http://localhost:5173). Create a local account. In **Onboard a resource**, select **Delhi weather** and connect it. The preset checks the weather model's current valid time and the three numeric weather fields. The timestamp represents the time of the model value, rather than the model run's publication time. [Open-Meteo Weather Forecast API](https://open-meteo.com/en/docs)
+Start the frontend from `frontend` with `npm run dev` and open [AutoOpsAI](http://localhost:5173). Sign in with an existing local account or use the [beta invitation runbook](PRIVATE_BETA.md) to create one. In **Onboard a resource**, select **Delhi weather** and connect it. The preset checks the weather model's current valid time and the three numeric weather fields. The timestamp represents the time of the model value, rather than the model run's publication time. [Open-Meteo Weather Forecast API](https://open-meteo.com/en/docs)
 
 To add the controlled feed, select **Delhi weather** on the onboarding page again to copy the field rules. Change the name to **Controlled weather feed**, the URL to `http://fixture.autoops.test/weather`, and the poll interval to **10 seconds**. Connect it and open its **Feed checks** card.
 

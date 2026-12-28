@@ -18,7 +18,7 @@ export function Sparkline({ values, color }) {
   return <svg aria-hidden="true" viewBox="0 0 80 24" className="h-6 w-18 shrink-0"><polyline points={points} fill="none" stroke={color} strokeWidth="1.5" /></svg>
 }
 
-export function TelemetryChart({ data, range, windowEnd, metric, onMetricChange, demo }) {
+export function TelemetryChart({ data, range, windowEnd, metric, onMetricChange }) {
   const throughput = metric === 'throughput'
   const rangeMs = ranges.find(([label]) => label === range)[1] * 60_000
   const to = new Date(windowEnd).getTime()
@@ -28,7 +28,7 @@ export function TelemetryChart({ data, range, windowEnd, metric, onMetricChange,
   const normalized = data.map((point) => ({ ...point, at: Math.max(from, Date.parse(point.at)) }))
   const series = throughput
     ? [
-      { key: 'checks', label: demo ? 'API throughput' : 'Check throughput', axis: 'left', color: 'var(--ops-chart-volume)' },
+      { key: 'checks', label: 'Check throughput', axis: 'left', color: 'var(--ops-chart-volume)' },
       { key: 'errorRate', label: 'Error rate', axis: 'right', color: 'var(--ops-chart-errors)', dash: '5 4' },
     ]
     : [
@@ -41,7 +41,7 @@ export function TelemetryChart({ data, range, windowEnd, metric, onMetricChange,
     <section className={`${panelClass} p-4 sm:p-5`}>
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div className="grid gap-1">
-          <h2 className="text-sm font-semibold sm:text-base">{throughput ? (demo ? 'API throughput & error rate' : 'Check throughput & error rate') : 'Response latency'}</h2>
+          <h2 className="text-sm font-semibold sm:text-base">{throughput ? 'Check throughput & error rate' : 'Response latency'}</h2>
           <p className="text-xs text-muted">{throughput ? 'Volume and error rate per time bucket' : 'Probe latency percentiles in milliseconds'}</p>
         </div>
         <div className="flex flex-wrap gap-1" role="group" aria-label="Telemetry view">

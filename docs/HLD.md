@@ -6,7 +6,7 @@
 
 ## Scope and system context
 
-AutoOpsAI is an account-scoped website and API monitoring application. A user can onboard a public endpoint, explore recorded checks, and inspect availability or data-quality failures. The product treats a successful HTTP response and a passing feed check as separate signals. This design describes the implemented application on `feature/code-changes`, including the dashboard time-window and account-screen changes.
+AutoOpsAI is an account-scoped website and API monitoring application. A user can onboard a public endpoint, explore recorded checks, and inspect availability or data-quality failures. The product treats a successful HTTP response and a passing feed check as separate signals. This design describes the implemented application on `feature/code-changes`, including invitation-only access and organization workspaces.
 
 | Actor or dependency | Role |
 | --- | --- |
@@ -19,7 +19,7 @@ AutoOpsAI is an account-scoped website and API monitoring application. A user ca
 
 | Component | Responsibility |
 | --- | --- |
-| React SPA | Landing page and simulated demo, sign-in and registration, workspace overview, monitor details, shared catalog, and billing. The chart selection is independent of the light or dark theme. |
+| React SPA | Sign-in, invitation redemption, workspace overview, monitor details, shared catalog, and billing. The app uses the Porcelain Orchid theme. |
 | Host TLS proxy and Nginx | The host proxy terminates public HTTPS. Nginx serves the SPA and forwards same-origin `/api` and `/ws` to Spring Boot. |
 | Spring Boot API | Authenticates sessions, enforces resource ownership and quotas, exposes read APIs, handles Stripe events, and schedules background work. |
 | Monitoring and catalog | Resource collectors poll account-owned URLs. A separate catalog job polls configured public providers once for the whole installation. |
@@ -31,7 +31,7 @@ AutoOpsAI is an account-scoped website and API monitoring application. A user ca
 1. **Member access.** The SPA signs in or registers through the API. An access token authorizes requests. An HttpOnly refresh cookie can restore the session after reload.
 2. **Monitor onboarding.** The API validates the destination and check configuration, locks the account while it checks capacity, and persists the monitor. Background generation and collector reconciliation follow the committed write.
 3. **Probe and retain evidence.** Collectors measure HTTP availability, latency, API field values, and optional source-freshness and field rules. PostgreSQL records samples and feed incident transitions. A scheduled job prunes expired telemetry and events.
-4. **Read the workspace.** The browser requests an explicit range. The API filters raw observations by account and time window, then returns numerical aggregates. The local demo independently aggregates a shared simulated timeline. Current incident status, per-endpoint 24-hour uptime, and the 30-day uptime panel have their own time scopes.
+4. **Read the workspace.** The browser requests an explicit range. The API filters raw observations by account and time window, then returns numerical aggregates. Current incident status, per-endpoint 24-hour uptime, and the 30-day uptime panel have their own time scopes.
 5. **Apply a subscription.** The browser follows a hosted Stripe URL. A signed event prompts the backend to fetch current subscription state, update the local entitlement, and reconcile monitoring capacity. [Payment HLD and LLD](PAYMENT_ARCHITECTURE.md)
 
 ## Deployment and trust boundaries

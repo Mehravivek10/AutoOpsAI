@@ -20,20 +20,18 @@ const options = [
     summary: 'Monitor availability and response time for a public website.' },
 ]
 
-export function IntegrationCards({ featured = false }) {
+function IntegrationCards() {
   const [query, setQuery] = useState('')
-  const items = featured ? options.slice(0, 3) : options.filter(({ name, kind }) => (
+  const items = options.filter(({ name, kind }) => (
     `${name} ${kind}`.toLowerCase().includes(query.trim().toLowerCase())
   ))
 
   return (
     <div className="grid gap-4">
-      {!featured && (
-        <label className="grid w-full max-w-sm gap-1.5 text-sm">
+      <label className="grid w-full max-w-sm gap-1.5 text-sm">
           Find an integration
           <input className="ops-control" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search by provider or type" />
-        </label>
-      )}
+      </label>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {items.map(({ id, name, icon: Icon, kind, summary }) => (
           <article key={id} className={`${panelClass} flex flex-col gap-3 p-5`}>

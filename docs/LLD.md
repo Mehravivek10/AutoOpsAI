@@ -8,7 +8,7 @@
 
 | Layer | Implementation |
 | --- | --- |
-| Frontend routes | `/login`, `/register`, `/dashboard`, `/monitors`, `/resources/onboard`, `/live-data`, and `/billing`. `/demo` uses simulated data. |
+| Frontend routes | `/login`, `/register`, `/dashboard`, `/monitors`, `/resources/onboard`, `/live-data`, and `/billing`. The root routes the browser to the workspace or to sign-in. |
 | Identity and access | `SecurityConfig`, `AuthService`, `SessionAuthenticator`, `AuthRateLimiter`, and `WebSocketConfig`. |
 | Monitor lifecycle | `ResourceController` → `ResourceService` → JPA. After-commit listeners start dashboard generation or reconcile collectors with saved state. |
 | Collection | `MonitoringService` → `MonitoringScheduler` → `WebsiteMonitor` or `ApiMonitor` → `HttpProbe` → `MetricCollector`. |
@@ -19,7 +19,7 @@
 ## Authentication and authorization
 
 1. The browser posts to `/api/auth/register` or `/api/auth/login` with `X-AutoOps-Auth: 1`. The limiter increments a PostgreSQL-backed counter by action and client IP or IPv6 /64. Excess attempts return `429` with `Retry-After`.
-2. Registration validates the username and password, stores a BCrypt password hash, and applies the standard user role. Login verifies the password and the account's enabled state.
+2. Registration atomically redeems an unexpired invitation for the exact username, stores a BCrypt password hash, and applies the standard user role. Login verifies the password and the account's enabled state.
 3. Sign-in assigns a new session ID, revoking the previous session. The JSON response contains the access token and username. The browser keeps the access token in memory. The HttpOnly refresh cookie uses `SameSite=Strict` and supports `Secure` for HTTPS.
 4. Refresh verifies and rotates the refresh credential under an account lock. Stored refresh records contain digests. Sign-out revokes the session and clears the cookie. The default access and refresh lifetimes are 15 minutes and 30 days.
 5. Protected requests present a Bearer access token. The backend checks the account and current session before applying role and resource ownership checks. STOMP authenticates CONNECT and limits subscriptions to approved user queues.
@@ -63,7 +63,6 @@ REST application responses generally use an envelope with `data`. Auth responses
 - `WorkspaceOverviewService` derives `[start, end)` from the requested range. Its target resolution is 48 buckets. It computes probe latency percentiles and uses availability samples to count checks and estimate failure rate. Endpoint status and the fixed daily series retain their separate scopes.
 - `TimeSeriesService` groups a single metric into populated UTC timestamp buckets, targeting 120 buckets with a minimum one-second width. Points expose average, minimum, maximum, and count. The service rejects invalid or over-30-day windows. A gap means there are no stored samples for that interval.
 - `MonitoringDashboard` reloads workspace data on range changes and accepts a response only for the selected range. `TelemetryChart` uses the selected time domain. Short same-day windows show times. Windows crossing midnight can show date and time, and longer windows show dates.
-- `demoOverview` generates deterministic minute samples and aggregates the subset inside the selected window. Broader ranges use larger buckets. Switching theme changes styling and leaves the chosen chart and range in place.
 
 ## PostgreSQL model and retention
 
@@ -76,7 +75,7 @@ REST application responses generally use an envelope with `data`. Auth responses
 | `catalog_feed_status`, `catalog_samples` | Provider status and separately indexed shared samples. Feed, metric, and timestamp make a sample unique. |
 | `billing_accounts` | One row per user, linked to a unique Stripe customer. Stores plan, subscription status, access expiry, and Checkout references. |
 
-Flyway applies [migrations V1 through V15](../backend/src/main/resources/db/migration/) on the documented branch. PostgreSQL indexes align with owner/status lookups, resource/metric/time history, and timestamp-based retention. `RetentionJob` deletes expired metric, catalog, and quality-event rows in bounded batches. Current schema and feed state, account data, and billing are outside that telemetry cleanup. Expired rate windows are cleaned independently.
+Flyway applies [migrations](../backend/src/main/resources/db/migration/) on startup. V17 adds `beta_invitations`. V18 adds organizations and monitor sharing without changing existing account or monitor IDs. See [organization roles and access](ORGANIZATIONS.md). PostgreSQL indexes align with owner/status lookups, resource/metric/time history, and timestamp-based retention. `RetentionJob` deletes expired metric, catalog, and quality-event rows in bounded batches. Current schema and feed state, account data, and billing are outside that telemetry cleanup. Expired rate windows are cleaned independently.
 
 ## Diagnostics and operating constraints
 

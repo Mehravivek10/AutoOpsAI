@@ -1,5 +1,5 @@
 import { createTheme } from '@mui/material/styles'
-import { blackPalette, lightPalette } from './palette'
+import { porcelainOrchid } from './palette'
 import typography, { monoFamily, sansFamily } from './typography'
 
 function surfaceTokens(palette) {
@@ -7,12 +7,16 @@ function surfaceTokens(palette) {
     '--ops-canvas': palette.background.default,
     '--ops-panel': palette.background.paper,
     '--ops-rail': palette.background.rail,
+    '--ops-sidebar': palette.background.sidebar,
     '--ops-edge': palette.divider,
     '--ops-control-edge': palette.controlBorder,
     '--ops-ink': palette.text.primary,
     '--ops-muted': palette.text.secondary,
     '--ops-action': palette.primary.main,
     '--ops-action-ink': palette.primary.contrastText,
+    '--ops-action-hover': palette.primary.dark,
+    '--ops-selected': palette.action.selected,
+    '--ops-unknown': palette.unknown,
     '--ops-up': palette.success.main,
     '--ops-warn': palette.warning.main,
     '--ops-down': palette.error.main,
@@ -31,7 +35,6 @@ function makeTheme(palette) {
       MuiCssBaseline: {
         styleOverrides: {
           html: surfaceTokens(palette),
-          '.ops-preview': { ...surfaceTokens(blackPalette), colorScheme: 'dark' },
           '::selection': { color: palette.primary.contrastText, backgroundColor: palette.primary.main },
           '@media (prefers-reduced-motion: reduce)': {
             '*, *::before, *::after': {
@@ -95,5 +98,4 @@ function makeTheme(palette) {
   })
 }
 
-export const lightTheme = makeTheme(lightPalette)
-export default makeTheme(blackPalette)
+export default makeTheme(porcelainOrchid)

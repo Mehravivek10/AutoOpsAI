@@ -3,6 +3,7 @@ package com.autoops.service;
 import com.autoops.constants.ResourceStatus;
 import com.autoops.dto.ResourceDTOs;
 import com.autoops.dto.FeedChecks;
+import com.autoops.dto.BusinessImpact;
 import com.autoops.entity.ResourceEntity;
 import com.autoops.events.DashboardEvents;
 import org.springframework.context.ApplicationEventPublisher;
@@ -84,6 +85,9 @@ public class ResourceService {
             restart = true;
         }
         ResourceMapper.updateFromRequest(entity, req, principal);
+        if (req.getBusinessImpact() != null) {
+            entity.setBusinessImpact(req.getBusinessImpact().validated(entity.getResourceType()));
+        }
         ResourceEntity saved = repository.save(entity);
         if (restart) {
             events.publishEvent(new DashboardEvents.MonitoringChanged(userId, saved.getId()));

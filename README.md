@@ -6,7 +6,7 @@ AutoOpsAI monitors public websites and JSON APIs. Use it to see when an endpoint
 
 - **Monitor endpoints.** Add a public website or API, choose a polling interval, and inspect availability, latency, HTTP status, and numeric JSON fields.
 - **Catch silent feed failures.** Configure a source timestamp or required JSON fields. The monitor records when a feed fails, when the failure changes, and when a passing poll confirms recovery.
-- **Explore history.** The workspace overview uses real account-owned data for the selected range. The metric explorer provides recent samples and time-range history. The public dashboard preview uses simulated data.
+- **Explore history.** The workspace overview uses real account-owned data for the selected range. The metric explorer provides recent samples and time-range history. The workspace requires an account.
 - **Connect public data.** Use presets for Open-Meteo, USGS, GitHub, and World Bank, or enter your own eligible public URL. The shared live catalog polls independently of account-owned monitors.
 - **Manage subscriptions.** Enable Stripe Checkout and the customer portal to offer paid monitoring tiers.
 
@@ -18,7 +18,7 @@ From the repository root, start PostgreSQL, Spring Boot, and the Nginx-hosted fr
 docker compose -f docker/docker-compose.yml up -d --build
 ```
 
-Open [AutoOpsAI on localhost](http://localhost:4173), then register at [/register](http://localhost:4173/register). Use **Integrations** to connect an API preset, wait for the first poll, and open the monitor to inspect its metrics and feed checks.
+Open [AutoOpsAI on localhost](http://localhost:4173), then sign in or redeem a beta invitation at [/register](http://localhost:4173/register). Run the [operator setup](docs/PRIVATE_BETA.md) to issue an invitation. Use **Integrations** to connect an API preset, wait for the first poll, and open the monitor to inspect its metrics and feed checks.
 
 ```bash
 curl -fsS http://localhost:8080/actuator/health
@@ -27,6 +27,8 @@ curl -fsS http://localhost:8080/actuator/health
 For direct development, use Java 21, PostgreSQL 16 or newer, and Node.js 22. Follow the [local setup guide](docs/LOCAL_SETUP.md) for database credentials, Flyway migrations, and the Vite and Spring Boot commands. The [controlled feed demo](docs/FEED_CHECK_DEMO.md) shows a stale response, a field failure, and recovery while the API still returns HTTP 200.
 
 ## Architecture
+
+[Private beta runbook](docs/PRIVATE_BETA.md) · [Organizations and roles](docs/ORGANIZATIONS.md) · [SaaS migration audit and plan](docs/SAAS_MIGRATION.md)
 
 React, Vite, Tailwind CSS, and MUI provide the frontend. A modular Spring Boot application handles authentication, monitoring, time-range reads, and billing. RxJava schedules resource probes. PostgreSQL stores accounts, metric history, and incident evidence. Flyway manages the schema. The public Compose overlay routes probe traffic through Squid.
 

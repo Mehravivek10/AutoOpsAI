@@ -87,6 +87,8 @@ Expected response includes `"status":"UP"`.
 
 ## 4. Start the frontend
 
+Existing accounts can sign in directly. For a new database, [issue a private beta invitation](PRIVATE_BETA.md) after Flyway finishes and redeem it at `/register`.
+
 Open a second terminal at the repository root:
 
 ```bash
