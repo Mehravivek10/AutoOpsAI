@@ -16,7 +16,11 @@ Reviewed baseline: published commit `93607f1` and the local theme, landing page,
 
 ## Phase 1B implementation
 
-V18 adds personal and team workspaces, memberships, roles, and explicit monitor sharing. See [organization access and ownership](ORGANIZATIONS.md). V19 adds projects, environments, a service catalog and organization-owned HTTP monitors. Personal monitors and existing shares retain their original scope. The organization owner sponsors the team's checks under the existing account quota. Dedicated organization billing and durable worker leases remain open.
+V18 adds personal and team workspaces, memberships, roles, and explicit monitor sharing. See [organization access and ownership](ORGANIZATIONS.md). V19 adds projects, environments, a service catalog and organization-owned HTTP monitors. Personal monitors and existing shares retain their original scope. The organization owner sponsors the team's checks under the existing account quota. Dedicated organization billing remains open.
+
+## Phase 2 implementation
+
+[V20](MONITORING_ENGINE.md) implements leased checks, deterministic availability incidents, and authenticated organization dashboards. The original audit and sequence below describe the earlier baseline.
 
 ## Baseline gaps
 

@@ -32,6 +32,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -310,8 +311,9 @@ class AuthFlowIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.points[0].average").value(42.0));
         String path = "/monitors/" + id;
         mvc.perform(get(org).header(HttpHeaders.AUTHORIZATION, viewer.bearer()))
-                .andExpect(jsonPath("$.data.catalog.monitors[0].id").value(id))
-                .andExpect(jsonPath("$.data.catalog.monitors[0].url").doesNotExist());
+                .andExpect(jsonPath("$.data.catalog.monitors[*].id").value(containsInAnyOrder(id, website)))
+                .andExpect(jsonPath("$.data.catalog.monitors[0].url").doesNotExist())
+                .andExpect(jsonPath("$.data.catalog.monitors[1].url").doesNotExist());
         mvc.perform(get(other).header(HttpHeaders.AUTHORIZATION, owner.bearer()))
                 .andExpect(jsonPath("$.data.catalog.monitors").isEmpty());
         mvc.perform(get("/api/resources/" + id).header(HttpHeaders.AUTHORIZATION, owner.bearer()))

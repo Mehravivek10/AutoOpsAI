@@ -66,9 +66,14 @@ public class GlobalExceptionHandler {
         return status(HttpStatus.NOT_FOUND, "Not found");
     }
 
+    @ExceptionHandler(org.springframework.web.context.request.async.AsyncRequestNotUsableException.class)
+    public void disconnected() {
+        // A disconnected streaming client cannot receive a second JSON error response.
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, String>> unexpected(Exception ex) {
-        org.slf4j.LoggerFactory.getLogger(GlobalExceptionHandler.class).error("Request failed", ex);
+        org.slf4j.LoggerFactory.getLogger(GlobalExceptionHandler.class).error("Request failed: {}", ex.getClass().getSimpleName());
         return status(HttpStatus.INTERNAL_SERVER_ERROR, "Internal server error");
     }
 

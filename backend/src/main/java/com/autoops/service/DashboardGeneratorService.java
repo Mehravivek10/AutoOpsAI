@@ -105,7 +105,7 @@ public class DashboardGeneratorService {
 
             log.info("Dashboard generation completed for dashboardId={} resourceId={}", saved.getId(), resourceId);
         } catch (Exception ex) {
-            log.error("Dashboard generation failed for resourceId={}: {}", resourceId, ex.getMessage());
+            log.error("Dashboard generation failed for resourceId={}: {}", resourceId, ex.getClass().getSimpleName());
             try {
                 var list = dashboardRepository.findByResourceId(resourceId);
                 for (DashboardEntity d : list) {
@@ -117,11 +117,11 @@ public class DashboardGeneratorService {
                     ResourceEntity failedResource = resourceRepository.findById(resourceId).orElse(null);
                     if (failedResource != null) {
                         String username = userRepository.findById(failedResource.getUserId()).map(u -> u.getUsername()).orElse(null);
-                        progressPublisher.publishToUser(username, buildProgress(null, resourceId, com.autoops.constants.DashboardGenerationStage.FAILED, com.autoops.constants.ProgressPercent.FAILED, com.autoops.constants.ProgressMessages.DASHBOARD_FAILED + ": " + ex.getMessage(), "FAILED"));
+                        progressPublisher.publishToUser(username, buildProgress(null, resourceId, com.autoops.constants.DashboardGenerationStage.FAILED, com.autoops.constants.ProgressPercent.FAILED, com.autoops.constants.ProgressMessages.DASHBOARD_FAILED + ": " + ex.getClass().getSimpleName(), "FAILED"));
                     }
                 } catch (Exception ignore) {}
             } catch (Exception inner) {
-                log.warn("Failed to mark dashboards as FAILED for resourceId={}: {}", resourceId, inner.getMessage());
+                log.warn("Failed to mark dashboards as FAILED for resourceId={}: {}", resourceId, inner.getClass().getSimpleName());
             }
         }
     }

@@ -99,19 +99,31 @@ public class HttpProbe implements AutoCloseable {
     }
 
     public ProbeResult probe(String value, boolean getRequest) {
+        return probe(value, getRequest, null);
+    }
+
+    ProbeResult probe(String value, boolean getRequest, String token) {
         long started = System.nanoTime();
         try {
             var target = targets.validate(value);
             HttpUriRequestBase request = getRequest ? new HttpGet(target) : new HttpHead(target);
+            if (token != null) {
+                if (!"https".equalsIgnoreCase(target.getScheme())) throw new ValidationException("HTTPS required");
+                request.setHeader("Authorization", "Bearer " + token);
+            }
             request.setHeader("Accept", "application/json, text/plain;q=0.9, */*;q=0.8");
             request.setHeader("User-Agent", "AutoOpsAI-Monitor/1.0");
             var timeout = deadline.schedule(request::cancel, TIMEOUT.toMilliseconds(), TimeUnit.MILLISECONDS);
             try (var response = client.executeOpen(null, request, null)) {
                 try {
                     int status = response.getCode();
+                    if (response.containsHeader("X-Squid-Error") || status == 407) {
+                        return new ProbeResult(0, elapsed(started), false, "Proxy error", Instant.now(), "");
+                    }
                     boolean success = status >= 200 && status < 400;
                     String body = "";
-                    if (getRequest && success && response.getEntity() != null) {
+                    // Credentialed probes only collect HTTP status and timing. Never ingest a reflected token.
+                    if (token == null && getRequest && success && response.getEntity() != null) {
                         byte[] bytes = response.getEntity().getContent().readNBytes(MAX_RESPONSE_BYTES + 1);
                         if (bytes.length > MAX_RESPONSE_BYTES) {
                             return new ProbeResult(status, elapsed(started), false, "Response too large", Instant.now(), "");

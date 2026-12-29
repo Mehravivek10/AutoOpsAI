@@ -42,7 +42,6 @@ public class ApiMonitor implements Monitor {
         FeedCheckResult evaluated = checks == null ? null : FeedCheckEvaluator.evaluate(checks, result, root);
 
         Map<String, Object> meta = new HashMap<>();
-        meta.put("url", resource.getResourceUrl());
         meta.put("statusCode", result.statusCode());
         meta.put("timestamp", result.timestamp().toString());
         if (result.error() != null) meta.put("error", result.error());

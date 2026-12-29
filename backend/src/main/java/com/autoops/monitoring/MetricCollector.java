@@ -47,9 +47,9 @@ public class MetricCollector {
                         if (username == null) return;
                         eventPublisher.publishMetricUpdate(username, metric.getResourceId(), null, metric.getMetricType(), metric.getValue());
                     } catch (Exception ex) {
-                        log.warn("Failed to persist/publish metric: {}", ex.getMessage());
+                        log.warn("Failed to persist/publish metric: {}", ex.getClass().getSimpleName());
                     }
-                }, err -> log.error("Metric stream error for resourceId={}: {}", resourceId, err.getMessage()));
+                }, err -> log.error("Metric stream error for resourceId={}: {}", resourceId, err.getClass().getSimpleName()));
     }
 
     public void stop() {

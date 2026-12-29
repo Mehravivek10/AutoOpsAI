@@ -24,9 +24,8 @@ public class MonitoringEventPublisher {
         try {
             DashboardProgressEvent ev = new DashboardProgressEvent(dashboardId, resourceId, null, 0, "metric:" + metricType, Instant.now(), "METRIC");
             template.convertAndSendToUser(username, WebSocketConstants.TOPIC_MONITORING_EVENTS, ev);
-            log.info("Progress Published metric to user={} resourceId={} metric={} value={}", username, resourceId, metricType, value);
         } catch (Exception ex) {
-            log.warn("Failed to publish metric update: {}", ex.getMessage());
+            log.warn("Metric notification failed for {}", resourceId);
         }
     }
 }

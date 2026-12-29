@@ -59,6 +59,8 @@ function CreateDialog({ kind, pending, close, save }) {
               </TextField>
               <TextField required label="Endpoint URL" type="url" name="url" inputProps={{ maxLength: 2048 }}
                 helperText="Visible to organization editors. Keep credentials out of URLs." />
+              <TextField label="Bearer token (optional)" type="password" name="bearerToken" autoComplete="new-password"
+                helperText="HTTPS only. Stored encrypted when the server has a monitoring key." />
               <TextField required label="Interval in seconds" type="number" name="interval" defaultValue={60}
                 inputProps={{ min: 10, max: 86400 }} />
               <Typography variant="body2">Uses the organization owner’s monitoring quota. This check stays with the organization if you leave.</Typography>

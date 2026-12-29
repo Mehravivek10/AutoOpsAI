@@ -1,3 +1,4 @@
+import Reliability from './Reliability'
 import ServiceCatalog from './ServiceCatalog'
 import { useEffect, useState } from 'react'
 import {
@@ -184,6 +185,7 @@ function Workspace({ workspace, mutate, pending }) {
           <Button type="submit" disabled={pending || !name.trim() || name.trim() === organization.name}>Rename</Button>
         </Stack>
       )}
+      <Reliability workspace={workspace} />
       <ServiceCatalog workspace={workspace} mutate={mutate} pending={pending} />
       <MemberList workspace={workspace} mutate={mutate} pending={pending} />
       <MonitorList workspace={workspace} mutate={mutate} pending={pending} />

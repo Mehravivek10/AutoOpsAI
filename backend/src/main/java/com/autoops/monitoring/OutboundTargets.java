@@ -18,7 +18,7 @@ final class OutboundTargets {
     private static final IpAddressMatcher GLOBAL_IPV6 = new IpAddressMatcher("2000::/3");
     private static final List<IpAddressMatcher> SPECIAL_NETWORKS = List.of(
             "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16",
-            "172.16.0.0/12", "192.0.0.0/24", "192.0.2.0/24", "192.88.99.0/24", "192.168.0.0/16",
+            "168.63.129.16/32", "172.16.0.0/12", "192.0.0.0/24", "192.0.2.0/24", "192.88.99.0/24", "192.168.0.0/16",
             "198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24", "224.0.0.0/3",
             "2001::/23", "2001:db8::/32", "2002::/16", "3fff::/20"
     ).stream().map(IpAddressMatcher::new).toList();
@@ -54,6 +54,11 @@ final class OutboundTargets {
         }
         if (target.getPort() != -1 && target.getPort() != allowedPort) {
             throw new ValidationException("Monitoring only supports HTTP port 80 and HTTPS port 443");
+        }
+        String normalized = normalizeHost(host);
+        if (normalized.endsWith(".internal") || normalized.endsWith(".local") || normalized.endsWith(".localhost")
+                || normalized.equals("localhost") || normalized.matches("[0-9.]+") && !InetAddressUtils.isIPv4(host)) {
+            throw new ValidationException("Monitoring requires a public address");
         }
         if (!allowedHosts.isEmpty() && !allowedHosts.contains(normalizeHost(host))) {
             throw new ValidationException("This monitoring host is not on the configured allowlist");

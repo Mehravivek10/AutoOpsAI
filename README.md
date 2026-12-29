@@ -2,6 +2,12 @@
 
 AutoOpsAI monitors public websites and JSON APIs. Use it to see when an endpoint goes down, how quickly it responds, and whether a successful API response still contains fresh, valid data.
 
+## Organization health
+
+Choose **Organization health** on the dashboard and select a workspace. Filter by project, environment and time range to inspect service health, HTTP availability, average and P95 latency, recent failures and incidents. Open a timeline to review transitions. Engineers, administrators and owners can acknowledge or resolve incidents.
+
+[Phase 2 engine architecture, security, deployment and verification](docs/MONITORING_ENGINE.md)
+
 ## What you can do
 
 - **Organize team monitoring.** In **Settings → Organizations and access**, select an organization, create a project and environment, and register a service. Add an HTTP check to view availability and response time with your team. See [service ownership and permissions](docs/ORGANIZATIONS.md#service-catalog).
@@ -31,7 +37,7 @@ For direct development, use Java 21, PostgreSQL 16 or newer, and Node.js 22. Fol
 
 [Private beta runbook](docs/PRIVATE_BETA.md) · [Organizations and roles](docs/ORGANIZATIONS.md) · [SaaS migration audit and plan](docs/SAAS_MIGRATION.md)
 
-React, Vite, Tailwind CSS, and MUI provide the frontend. A modular Spring Boot application handles authentication, monitoring, time-range reads, and billing. RxJava schedules resource probes. PostgreSQL stores accounts, metric history, and incident evidence. Flyway manages the schema. The public Compose overlay routes probe traffic through Squid.
+React, Vite, Tailwind CSS, and MUI provide the frontend. A modular Spring Boot application handles authentication, monitoring, time-range reads, and billing. PostgreSQL leases coordinate bounded HTTP workers. PostgreSQL stores accounts, metric history, and incident evidence. Flyway manages the schema. The public Compose overlay routes probe traffic through Squid.
 
 | Document | What it covers |
 | --- | --- |
@@ -44,7 +50,7 @@ React, Vite, Tailwind CSS, and MUI provide the frontend. A modular Spring Boot a
 
 PostgreSQL holds usernames, BCrypt password hashes, roles, and session IDs in `users`. It stores refresh-token digests and expiry in `refresh_tokens`. Accounts own their monitor configurations and workspace data. The browser holds its access token in memory and receives the refresh credential in an HttpOnly cookie.
 
-Starter defaults to **20 saved monitors**, **10 active monitors**, and a **30-second minimum polling interval**. Limits are deployment-configurable. The maximum history query spans **30 days**. Metric and incident-event retention also defaults to **30 days** and is configured separately. See the [low-level design](docs/LLD.md) for storage and retention details.
+Starter defaults to **20 saved monitors**, **10 active monitors**, and a **30-second minimum polling interval**. Limits are deployment-configurable. The maximum history query spans **30 days**. Metric, run and data-quality retention defaults to **30 days**. HTTP incident timelines remain until resource deletion. See the [low-level design](docs/LLD.md) for storage and retention details.
 
 ## Deployment and billing
 

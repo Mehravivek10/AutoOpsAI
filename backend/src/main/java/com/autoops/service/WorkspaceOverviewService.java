@@ -74,7 +74,8 @@ public class WorkspaceOverviewService {
                 SELECT r.id, r.resource_name, r.resource_url, r.resource_type, r.status,
                        latest.created_at AS checked_at, latest.metric_value AS availability,
                        latency.metric_value AS latency, daily.uptime,
-                       fs.details ->> 'openedAt' AS opened_at,
+                       CASE WHEN j.due_at < now()-interval '30 seconds' THEN 'UNKNOWN' ELSE j.health END AS health,
+                       coalesce(fs.details ->> 'openedAt', to_jsonb(i.started_at) #>> '{}') AS opened_at,
                        fs.details #>> '{latest,issues,0,message}' AS issue
                 FROM resources r
                 LEFT JOIN LATERAL (
@@ -93,16 +94,22 @@ public class WorkspaceOverviewService {
                     SELECT AVG(metric_value) AS uptime FROM metrics
                     WHERE resource_id = r.id AND metric_type = 'AVAILABILITY' AND created_at >= ? AND created_at < ?
                 ) daily ON true
+                LEFT JOIN monitor_jobs j ON j.resource_id=r.id
+                LEFT JOIN monitor_incidents i ON i.resource_id=r.id AND i.resolved_at IS NULL
                 LEFT JOIN feed_check_states fs ON fs.resource_id = r.id AND fs.revision = r.feed_checks_revision
                  AND fs.details ->> 'incidentId' IS NOT NULL
                 WHERE r.user_id = ?
                 ORDER BY r.resource_name, r.id
                 """, (rs, row) -> {
-            var availability = rs.getObject("availability", Double.class);
             var checked = asInstant(rs.getObject("checked_at", OffsetDateTime.class));
             var openedAt = rs.getString("opened_at");
-            String status = !"ACTIVE".equals(rs.getString("status")) ? "paused"
-                    : availability == null ? "unknown" : availability < 100 ? "down" : openedAt == null ? "up" : "degraded";
+            String status = switch (rs.getString("health")) {
+                case "PAUSED" -> "paused";
+                case "UNAVAILABLE" -> "down";
+                case "DEGRADED" -> "degraded";
+                case "HEALTHY" -> openedAt == null ? "up" : "degraded";
+                case null, default -> "unknown";
+            };
             return new Endpoint(rs.getObject("id", UUID.class), rs.getString("resource_name"), rs.getString("resource_url"),
                     "WEBSITE".equals(rs.getString("resource_type")) ? "HEAD" : "GET", status, checked,
                     rs.getObject("latency", Double.class), rs.getObject("uptime", Double.class),
@@ -117,7 +124,7 @@ public class WorkspaceOverviewService {
                 .mapToDouble(item -> item.mean() * item.latencySamples()).sum();
         var summary = new Summary(checks == 0 ? null : 100 - weightedErrors / checks,
                 latencySamples == 0 ? null : weightedLatency / latencySamples,
-                endpoints.stream().filter(endpoint -> List.of("down", "degraded").contains(endpoint.status())).count(),
+                endpoints.stream().filter(endpoint -> endpoint.openedAt() != null).count(),
                 checks / (seconds / 60.0), checks);
         return new Overview(end.toInstant(), bucket, summary, telemetry, uptime, endpoints);
     }

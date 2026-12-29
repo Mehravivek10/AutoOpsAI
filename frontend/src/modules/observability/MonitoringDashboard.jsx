@@ -65,6 +65,10 @@ function Sidebar({ collapsed, onCollapse, section, onSection, username, mobile, 
               <Icon size={16} aria-hidden="true" /><span className={collapsed ? 'lg:sr-only' : ''}>{label}</span>
             </button>
           ))}
+          <Link to={ROUTES.ORGANIZATIONS} title="Organization health"
+            className={`flex min-h-9 items-center gap-2 rounded-md px-2.5 text-xs! font-medium! text-muted! hover:text-ink! ${collapsed ? 'lg:px-0 lg:justify-center' : ''}`}>
+            <Activity size={16} aria-hidden="true" /><span className={collapsed ? 'lg:sr-only' : ''}>Organization health</span>
+          </Link>
         </nav>
         <div className="mt-auto border-t border-solid border-edge pt-3">
           <div className={`flex items-center gap-2 ${collapsed ? 'lg:justify-center' : ''}`}>

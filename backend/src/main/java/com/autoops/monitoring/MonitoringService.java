@@ -1,64 +1,34 @@
 package com.autoops.monitoring;
 
-import com.autoops.constants.ResourceStatus;
-import com.autoops.events.DashboardEvents;
-import com.autoops.repository.ResourceRepository;
-import jakarta.annotation.PostConstruct;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.util.UUID;
 
+/** Legacy personal dashboard controls. Resource writes schedule their own jobs via V20. */
 @Service
 public class MonitoringService {
-    private static final Logger log = LoggerFactory.getLogger(MonitoringService.class);
-    private static final Sort OLDEST_FIRST = Sort.by("createdAt", "id");
+    private final JdbcTemplate db;
+    private final boolean postgres;
 
-    private final MonitoringScheduler scheduler;
-    private final ResourceRepository resources;
-    private final ApplicationEventPublisher events;
-    private final MonitoringLimits limits;
-
-    public MonitoringService(MonitoringScheduler scheduler, ResourceRepository resources,
-                             ApplicationEventPublisher events, MonitoringLimits limits) {
-        this.scheduler = scheduler;
-        this.resources = resources;
-        this.events = events;
-        this.limits = limits;
+    public MonitoringService(JdbcTemplate db, @Value("${spring.datasource.url}") String url) {
+        this.db = db;
+        this.postgres = url.startsWith("jdbc:postgresql:");
     }
 
-    public void startForResource(UUID resourceId) {
-        resources.findById(resourceId).ifPresent(resource ->
-                events.publishEvent(new DashboardEvents.MonitoringChanged(resource.quotaAccount(), null)));
+    public void startForResource(UUID id) {
+        if (postgres) db.update("""
+                UPDATE monitor_jobs j SET due_at=now(),health='UNKNOWN',changed_at=clock_timestamp()
+                FROM resources r WHERE r.id=j.resource_id AND r.id=? AND r.status='ACTIVE' AND j.due_at IS NULL
+                """,id);
     }
 
-    public void stopForResource(UUID resourceId) {
-        scheduler.stopMonitoring(resourceId);
-    }
-
-    @TransactionalEventListener(fallbackExecution = true)
-    @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
-    public synchronized void reconcile(DashboardEvents.MonitoringChanged event) {
-        var desired = resources.findSponsoredActive(event.userId(), ResourceStatus.ACTIVE,
-                PageRequest.of(0, limits.forUser(event.userId()).maxActive(), OLDEST_FIRST)).getContent();
-        scheduler.reconcile(event.userId(), event.restartResourceId(), desired);
-    }
-
-    @PostConstruct
-    public void restoreActiveCollectors() {
-        for (var resource : resources.findByStatusOrderByCreatedAtAscIdAsc(ResourceStatus.ACTIVE)) {
-            try {
-                scheduler.startMonitoring(resource);
-            } catch (RuntimeException ex) {
-                log.warn("Failed to restore monitoring for resource {}", resource.getId(), ex);
-            }
-        }
+    public void stopForResource(UUID id) {
+        if (postgres) db.update("""
+                UPDATE monitor_jobs SET due_at=NULL,health='PAUSED',lease_id=NULL,lease_until=NULL,
+                    failures=0,successes=0,retries=0,first_failure=NULL,changed_at=clock_timestamp()
+                WHERE resource_id=?
+                """,id);
     }
 }

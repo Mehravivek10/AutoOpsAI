@@ -22,6 +22,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
+      ENGINE_TEST_DB: jdbc:postgresql://localhost:5432/autoops
       DB_USER: autoops
       DB_PASSWORD: autoops
     steps:

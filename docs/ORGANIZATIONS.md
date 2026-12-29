@@ -24,7 +24,7 @@ Owners and administrators can rename a team workspace. A team has one owner. Own
 - Membership and share mutations serialize on the organization row, then read permissions again. Sharing also locks the resource and verifies ownership.
 - An outsider receives `404` for an inaccessible organization or out-of-scope monitor. Members receive `403` when a role disallows an operation. Legacy account endpoints still require the original owner.
 
-The organization view uses REST. Existing WebSocket subscriptions, scheduler reconciliation, Stripe, and data export have no organization-sharing path. Organization billing and durable monitoring jobs remain future work.
+The [organization health dashboard](MONITORING_ENGINE.md) uses authorized REST snapshots and SSE refresh signals. V20 stores monitoring schedules and incidents in PostgreSQL. Billing remains account-based.
 
 ## Service catalog
 

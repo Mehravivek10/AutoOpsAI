@@ -5,6 +5,7 @@ import com.autoops.constants.ResourceType;
 import com.autoops.entity.ResourceEntity;
 import com.autoops.events.DashboardEvents;
 import com.autoops.monitoring.MonitoringLimits;
+import com.autoops.monitoring.MonitorSecrets;
 import com.autoops.repository.ResourceRepository;
 import com.autoops.repository.UserRepository;
 import com.autoops.service.ResourceValidationService;
@@ -30,13 +31,15 @@ class CatalogService {
     private final ResourceRepository resources;
     private final UserRepository users;
     private final MonitoringLimits limits;
+    private final MonitorSecrets secrets;
     private final ResourceValidationService validation;
     private final ApplicationEventPublisher events;
     private final TimeSeriesService history;
 
     CatalogService(OrganizationService organizations, JdbcTemplate jdbc, ResourceRepository resources,
                    UserRepository users, MonitoringLimits limits, ResourceValidationService validation,
-                   ApplicationEventPublisher events, TimeSeriesService history) {
+                   ApplicationEventPublisher events, TimeSeriesService history, MonitorSecrets secrets) {
+        this.secrets = secrets;
         this.organizations = organizations;
         this.jdbc = jdbc;
         this.resources = resources;
@@ -123,7 +126,13 @@ class CatalogService {
         resource.setMonitoringFrequency(body.interval());
         resource.setStatus(ResourceStatus.ACTIVE);
         resource.setCreatedBy(Long.toString(actor));
-        resources.save(resource);
+        if (body.bearerToken() != null && !body.bearerToken().isEmpty()) {
+            if (!body.url().startsWith("https://")) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"HTTPS required for bearer checks");
+            byte[] sealed = secrets.seal(resource.getId(),body.url(),body.bearerToken());
+            resources.saveAndFlush(resource);
+            if (jdbc.update("UPDATE monitor_jobs SET credential=? WHERE resource_id=? AND organization_id=?",
+                    sealed,resource.getId(),org)!=1) throw new IllegalStateException("Missing job");
+        } else resources.save(resource);
         events.publishEvent(new DashboardEvents.MonitoringChanged(sponsor, null));
         return resource.getId();
     }

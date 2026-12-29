@@ -1,5 +1,7 @@
 # AutoOpsAI low-level design
 
+The PNG is a pre-V20 reference. See the [current engine architecture](MONITORING_ENGINE.md) for durable jobs, tenant isolation, SSE and incidents.
+
 [Download the LLD PNG](architecture/AutoOpsAI-LLD-current.png) · [High-level design](HLD.md) · [Payment architecture](PAYMENT_ARCHITECTURE.md)
 
 ![AutoOpsAI low-level monitoring and storage flows](architecture/AutoOpsAI-LLD-current.png)
@@ -10,8 +12,8 @@
 | --- | --- |
 | Frontend routes | `/login`, `/register`, `/dashboard`, `/monitors`, `/resources/onboard`, `/live-data`, and `/billing`. The root routes the browser to the workspace or to sign-in. |
 | Identity and access | `SecurityConfig`, `AuthService`, `SessionAuthenticator`, `AuthRateLimiter`, and `WebSocketConfig`. |
-| Monitor lifecycle | `ResourceController` → `ResourceService` → JPA. After-commit listeners start dashboard generation or reconcile collectors with saved state. |
-| Collection | `MonitoringService` → `MonitoringScheduler` → `WebsiteMonitor` or `ApiMonitor` → `HttpProbe` → `MetricCollector`. |
+| Monitor lifecycle | `ResourceController` → `ResourceService` → JPA. V20 triggers synchronize jobs. After-commit listeners start dashboard generation. |
+| Collection | `MonitoringScheduler` → `CheckQueue` → `HttpProbe` → `CheckResults` → metric and incident writes. |
 | Evidence and reads | `MetricPersistenceService`, `DataQualityService`, `FeedCheckService`, `WorkspaceOverviewService`, and `TimeSeriesService`. |
 | Shared catalog and cleanup | `LiveCatalog` and `RetentionJob`. |
 | Billing | `BillingController`, `BillingService`, `StripePayments`, and `MonitoringLimits`. |
@@ -27,10 +29,10 @@
 ## Resource lifecycle and probes
 
 1. `POST /api/resources` accepts a resource name, type, URL, polling frequency, and optional API feed rules. `ResourceService` validates the target and interval, locks the user row, checks saved and active quotas, and writes the resource. Creation schedules dashboard generation after commit.
-2. Updates, enable, disable, and deletion enforce ownership. Relevant changes publish reconciliation events after commit. `MonitoringScheduler` keeps one collector per resource in the process, stops removed or paused collectors, and restores eligible active resources after restart. The first collection occurs after the configured interval.
+2. Updates, enable, disable, and deletion enforce ownership. V20 synchronizes a durable job per resource. New jobs become due immediately. An edit invalidates an outstanding lease if it changes the probe configuration.
 3. `HttpProbe` issues HEAD for website probes and GET for API bodies. It refuses redirects and bounds connection and body reads. API collection records status, latency, availability, numeric JSON paths, and bounded schema observations. A feed check independently evaluates freshness and configured field rules.
-4. `MetricCollector` passes normalized measurements to persistence. Numeric metrics go to `metrics`; schema observations go to `DataQualityService`; feed results go to `FeedCheckService`. Ordinary metric messages can be published after persistence. The dashboard can read current state and history over REST.
-5. Changing the source URL or check rules creates a new check revision when rules are configured. Pausing releases an active slot. The probe scheduler uses the account's current plan capacity and favors older eligible resources when slots are limited.
+4. `CheckResults` commits normalized measurements and health transitions under a lease fence. Numeric metrics go to `metrics`; schema observations go to `DataQualityService`; feed results go to `FeedCheckService`. Ordinary metric messages can be published after persistence. The dashboard can read current state and history over REST.
+5. Changing the source URL or check rules creates a new check revision when rules are configured. Pausing releases an active slot. Activation checks the account plan. Worker admission checks organization concurrency and minute budgets.
 
 ### Feed incident state
 
@@ -75,7 +77,7 @@ REST application responses generally use an envelope with `data`. Auth responses
 | `catalog_feed_status`, `catalog_samples` | Provider status and separately indexed shared samples. Feed, metric, and timestamp make a sample unique. |
 | `billing_accounts` | One row per user, linked to a unique Stripe customer. Stores plan, subscription status, access expiry, and Checkout references. |
 
-Flyway applies [migrations](../backend/src/main/resources/db/migration/) on startup. V17 adds `beta_invitations`. V18 adds organizations and monitor sharing without changing existing account or monitor IDs. V19 adds projects, environments and catalog services. A resource must have either a personal user ID or a complete organization, service and sponsor tuple. Composite foreign keys enforce the tenant boundary at every level. Catalog writes serialize on the organization row. Monitor creation and activation also lock the sponsor account for quota checks. After commit, reconciliation uses the combined set of personal and sponsored checks. See [organization roles and access](ORGANIZATIONS.md). PostgreSQL indexes align with owner/status lookups, resource/metric/time history, and timestamp-based retention. `RetentionJob` deletes expired metric, catalog, and quality-event rows in bounded batches. Current schema and feed state, account data, and billing are outside that telemetry cleanup. Expired rate windows are cleaned independently.
+Flyway applies [migrations](../backend/src/main/resources/db/migration/) on startup. V17 adds `beta_invitations`. V18 adds organizations and monitor sharing without changing existing account or monitor IDs. V19 adds projects, environments and catalog services. A resource must have either a personal user ID or a complete organization, service and sponsor tuple. Composite foreign keys enforce the tenant boundary at every level. Catalog writes serialize on the organization row. Monitor creation and activation also lock the sponsor account for quota checks. V20 adds durable jobs, tenant budgets, runs, incidents and timeline events. See [organization roles and access](ORGANIZATIONS.md). PostgreSQL indexes align with owner/status lookups, resource/metric/time history, and timestamp-based retention. `RetentionJob` deletes expired metric, catalog, and quality-event rows in bounded batches. Current schema and feed state, account data, and billing are outside that telemetry cleanup. Expired rate windows are cleaned independently.
 
 ## Diagnostics and operating constraints
 
@@ -86,6 +88,6 @@ Flyway applies [migrations](../backend/src/main/resources/db/migration/) on star
 | Target unavailable or body invalid | The probe or feed-check evidence reflects the failure. A subsequent passing observation closes a feed incident. |
 | Missing historical samples | Empty results are shown as unavailable data, with no fabricated historical observations in signed-in views. |
 | Stripe event duplicated or delayed | The backend verifies signatures and refreshes provider state before reconciling local entitlements. [Payment LLD](PAYMENT_ARCHITECTURE.md) |
-| Backend restart | Collectors are restored from saved active resources within quota. Live subscriptions reconnect. Run a single backend instance with the current scheduler and broker. |
+| Backend restart | Due jobs resume from PostgreSQL. Expired claims can be retried. SSE subscriptions reconnect. |
 
 [Local verification](LOCAL_SETUP.md) · [Public deployment](PUBLIC_DEPLOYMENT.md) · [Stripe setup](BILLING.md)

@@ -10,6 +10,17 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class HttpProbeTest {
     private static final HttpProbe probe = new HttpProbe("", "");
 
+    @Test
+    void protectsProxyDestinationsAndCredentialParameters() throws Exception {
+        try (var proxied = new HttpProbe("", "http://127.0.0.1:1")) {
+            var validation = new com.autoops.service.ResourceValidationService(proxied);
+            for (String url : java.util.List.of("http://169.254.169.254/", "http://metadata.google.internal/",
+                    "http://[::1]/", "http://168.63.129.16/", "https://example.com/?api%5Fkey=fixture")) {
+                assertThrows(ValidationException.class, () -> validation.validateCreate(com.autoops.constants.ResourceType.API, url));
+            }
+        }
+    }
+
     @AfterAll
     static void closeProbe() throws Exception {
         probe.close();
@@ -49,7 +60,7 @@ class HttpProbeTest {
 
     @Test
     void blocksSpecialNetworksAndDisallowedPorts() {
-        for (String url : java.util.List.of("http://100.100.100.200/", "http://169.254.169.254/",
+        for (String url : java.util.List.of("http://168.63.129.16/", "http://metadata.google.internal/", "http://100.100.100.200/", "http://169.254.169.254/",
                 "http://192.0.2.1/", "http://[64:ff9b::a00:1]/", "http://[2001:db8::1]/",
                 "https://example.com:8443/", "http://secret@example.com/")) {
             assertThrows(ValidationException.class, () -> probe.validateTarget(url));

@@ -113,7 +113,7 @@ export function UptimeHistory({ days, now }) {
 }
 
 export function IncidentFeed({ endpoints }) {
-  const incidents = endpoints.filter((endpoint) => ['down', 'degraded'].includes(endpoint.status))
+  const incidents = endpoints.filter((endpoint) => endpoint.openedAt)
   return (
     <section className={`${panelClass} min-h-[170px] p-4 sm:p-5`}>
       <h2 className="mb-4! text-sm font-semibold sm:text-base">Active incident feed</h2>
@@ -125,7 +125,7 @@ export function IncidentFeed({ endpoints }) {
               <strong className="text-sm">{item.name}</strong>
               <span className={`${monoClass} inline-flex items-center gap-2 text-[10px]`}><StatusDot status={item.status} />{statusLabels[item.status]}</span>
             </div>
-            <p className="text-xs text-muted">{item.issue || 'The endpoint did not pass its latest availability check.'}</p>
+            <p className="text-xs text-muted">{item.issue || 'Availability incident remains open.'}</p>
             {(item.openedAt || item.checked) && <time className={`${monoClass} text-[10px] text-muted`} dateTime={item.openedAt || item.checked}>
               {new Date(item.openedAt || item.checked).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
             </time>}

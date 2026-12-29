@@ -1,90 +1,88 @@
 package com.autoops.monitoring;
 
-import com.autoops.entity.ResourceEntity;
-import com.autoops.repository.DashboardRepository;
-import com.autoops.repository.UserRepository;
+import com.autoops.constants.ResourceType;
+import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
-import java.util.Map;
-import java.util.UUID;
-import java.util.HashMap;
-import java.util.List;
-import java.util.stream.Collectors;
+import java.time.Instant;
+import java.util.concurrent.*;
 
-/**
- * Schedules monitor subscriptions for resources. Keeps collectors per resource.
- */
 @Component
 public class MonitoringScheduler {
     private static final Logger log = LoggerFactory.getLogger(MonitoringScheduler.class);
+    private final CheckQueue queue;
+    private final CheckResults results;
+    private final MonitorSecrets secrets;
+    private final HttpProbe http;
+    private final int workers;
+    private final ScheduledExecutorService lanes;
+    private final ExecutorService requests;
+    private volatile boolean stopping;
 
-    private final Map<UUID, Collector> collectors = new HashMap<>();
-
-    private final MonitoringLimits limits;
-    private final HttpProbe probe;
-
-    private final MetricPersistenceService persistenceService;
-    private final MonitoringEventPublisher eventPublisher;
-    private final UserRepository userRepository;
-    private final DashboardRepository dashboardRepository;
-
-    public MonitoringScheduler(MetricPersistenceService persistenceService, MonitoringEventPublisher eventPublisher,
-                               UserRepository userRepository, DashboardRepository dashboardRepository,
-                               MonitoringLimits limits, HttpProbe probe) {
-        this.limits = limits;
-        this.probe = probe;
-        this.persistenceService = persistenceService;
-        this.eventPublisher = eventPublisher;
-        this.userRepository = userRepository;
-        this.dashboardRepository = dashboardRepository;
+    MonitoringScheduler(CheckQueue queue, CheckResults results, MonitorSecrets secrets, HttpProbe http,
+                        @Value("${app.engine.workers}") int workers, @Value("${spring.datasource.url}") String url) {
+        if (workers < 0 || workers > 32) throw new IllegalArgumentException("Expected 0 to 32 workers");
+        this.workers = url.startsWith("jdbc:postgresql:") ? workers : 0;
+        this.queue = queue;
+        this.results = results;
+        this.http = http;
+        this.secrets = secrets;
+        lanes = Executors.newScheduledThreadPool(workers,Thread.ofPlatform().name("check-lane-",0).factory());
+        // No unbounded backlog if a resolver hangs beyond the outer deadline.
+        requests = new ThreadPoolExecutor(0,Math.max(1,workers),30,TimeUnit.SECONDS,new SynchronousQueue<>(),
+                Thread.ofPlatform().daemon().name("check-http-",0).factory());
     }
 
-    public synchronized void startMonitoring(ResourceEntity resource) {
-        UUID rid = resource.getId();
-        if (collectors.containsKey(rid)) return;
-
-        long active = collectors.values().stream().filter(collector -> collector.ownerId().equals(resource.quotaAccount())).count();
-        if (active >= limits.forUser(resource.quotaAccount()).maxActive()) {
-            log.warn("Monitoring quota reached for account {}, skipping resource {}", resource.quotaAccount(), rid);
-            return;
-        }
-
-        var owner = userRepository.findById(resource.quotaAccount()).filter(user -> user.isEnabled()).orElse(null);
-        if (owner == null) {
-            return;
-        }
-        int interval = limits.interval(resource.getMonitoringFrequency());
-        Monitor monitor = resource.getResourceType() == com.autoops.constants.ResourceType.WEBSITE
-                ? new WebsiteMonitor(probe) : new ApiMonitor(probe);
-
-        MetricCollector collector = new MetricCollector(rid,
-                dashboardRepository.findByResourceId(rid).stream().findFirst().map(d -> d.getId()).orElse(null),
-                resource.getOrganizationId() == null ? owner.getUsername() : null, persistenceService, eventPublisher);
-        collector.subscribe(monitor.monitor(resource, interval));
-        collectors.put(rid, new Collector(resource.quotaAccount(), collector));
-        log.info("Started monitoring for resourceId={} interval={}s", rid, interval);
+    @EventListener(ApplicationReadyEvent.class)
+    public void start() {
+        for (int i=0;i<workers;i++) lanes.scheduleWithFixedDelay(this::tick,i*50L,500,TimeUnit.MILLISECONDS);
     }
 
-    public synchronized void reconcile(Long userId, UUID restartId, List<ResourceEntity> desired) {
-        var desiredIds = desired.stream().map(ResourceEntity::getId).collect(Collectors.toSet());
-        var toStop = collectors.entrySet().stream()
-                .filter(entry -> entry.getValue().ownerId().equals(userId))
-                .map(Map.Entry::getKey)
-                .filter(id -> id.equals(restartId) || !desiredIds.contains(id))
-                .toList();
-        toStop.forEach(this::stopMonitoring);
-        desired.forEach(this::startMonitoring);
-    }
-
-    public synchronized void stopMonitoring(UUID resourceId) {
-        Collector collector = collectors.remove(resourceId);
-        if (collector != null) {
-            collector.monitor().stop();
-            log.info("Stopped monitoring for resourceId={}", resourceId);
+    private void tick() {
+        if (stopping) return;
+        try {
+            var lease = queue.claim();
+            if (lease == null) return;
+            results.accept(lease, execute(lease));
+        } catch (RuntimeException error) {
+            // Uncommitted jobs become eligible again after lease expiry.
+            log.warn("Check transaction failed ({})",error.getClass().getSimpleName());
         }
     }
 
-    private record Collector(Long ownerId, MetricCollector monitor) {}
+    private HttpProbe.ProbeResult execute(CheckQueue.Lease lease) {
+        var resource = lease.resource();
+        Future<HttpProbe.ProbeResult> future = null;
+        try {
+            future = requests.submit(() -> http.probe(resource.getResourceUrl(),resource.getResourceType()==ResourceType.API,
+                    secrets.open(resource.getId(),resource.getResourceUrl(),lease.credential())));
+            return future.get(8,TimeUnit.SECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException | TimeoutException | RejectedExecutionException unavailable) {
+            log.warn("Check infrastructure unavailable for {}",resource.getId());
+        } finally {
+            if (future != null) future.cancel(true);
+        }
+        return new HttpProbe.ProbeResult(0,0,false,"Worker unavailable", Instant.now(),"");
+    }
+
+    @PreDestroy
+    public void close() {
+        stopping = true;
+        lanes.shutdown();
+        try {
+            if (!lanes.awaitTermination(22,TimeUnit.SECONDS)) lanes.shutdownNow();
+        } catch (InterruptedException interrupted) {
+            lanes.shutdownNow();
+            Thread.currentThread().interrupt();
+        } finally {
+            requests.shutdownNow();
+        }
+    }
 }

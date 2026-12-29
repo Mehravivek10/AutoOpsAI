@@ -20,7 +20,10 @@ class Catalog {
                         @Size(max=1000) String description, @Size(max=250) String tags,
                         @Size(max=500) @Pattern(regexp="^$|https://[A-Za-z0-9.-]+(?:/[^\\s]*)?") String runbook) {}
     record MonitorInput(@NotBlank @Size(max=100) String name, @NotNull ResourceType type,
-                        @NotBlank @Size(max=2048) String url, @Min(10) @Max(86400) int interval) {}
+                        @NotBlank @Size(max=2048) String url, @Min(10) @Max(86400) int interval,
+                        @Size(max=2048) @Pattern(regexp="[A-Za-z0-9._~+/=-]*") String bearerToken) {
+        @Override public String toString() { return "MonitorInput[redacted]"; }
+    }
     record State(@NotNull Boolean active) {}
     record Project(UUID id, String name) {}
     record Environment(UUID id, UUID projectId, String name) {}
