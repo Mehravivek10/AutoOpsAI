@@ -17,10 +17,12 @@ public class CheckQueue {
     private final ResourceRepository resources;
     private final int parallelism;
     private final int perMinute;
+    private final WorkerHealth health;
 
-    CheckQueue(JdbcTemplate db, ResourceRepository resources, @Value("${app.engine.parallelism}") int parallelism,
+    CheckQueue(WorkerHealth health, JdbcTemplate db, ResourceRepository resources, @Value("${app.engine.parallelism}") int parallelism,
                @Value("${app.engine.per-minute}") int perMinute) {
         if (parallelism < 1 || perMinute < 1) throw new IllegalArgumentException("Invalid organization limits");
+        this.health = health;
         this.db = db;
         this.resources = resources;
         this.parallelism = parallelism;
@@ -31,7 +33,7 @@ public class CheckQueue {
     public Lease claim() {
         // Serialize only admission for one tenant. No locks or DB connections during HTTP.
         var candidate = db.query("""
-                SELECT j.resource_id, j.organization_id, j.credential
+                SELECT j.resource_id, j.organization_id, j.credential, j.lease_id IS NOT NULL
                 FROM monitor_jobs j
                 JOIN monitor_budgets b ON b.organization_id=j.organization_id
                 JOIN resources r ON r.id=j.resource_id
@@ -42,7 +44,7 @@ public class CheckQueue {
                   AND (SELECT count(*) FROM monitor_jobs busy WHERE busy.organization_id=b.organization_id
                        AND busy.lease_until>now()) < coalesce(b.concurrency_limit,?)
                 ORDER BY j.due_at,j.resource_id LIMIT 1 FOR UPDATE OF b,j SKIP LOCKED
-                """, (rs, n) -> new Candidate(rs.getObject(1,UUID.class), rs.getObject(2,UUID.class),rs.getBytes(3)),
+                """, (rs, n) -> new Candidate(rs.getObject(1,UUID.class), rs.getObject(2,UUID.class),rs.getBytes(3),rs.getBoolean(4)),
                 perMinute, parallelism).stream().findFirst().orElse(null);
         if (candidate == null) return null;
         // Read committed gets a fresh snapshot after the locks, including a concurrent admission.
@@ -56,10 +58,11 @@ public class CheckQueue {
                 """, candidate.org(), perMinute, parallelism);
         if (reserved == 0) return null;
         var token = UUID.randomUUID();
-        db.update("UPDATE monitor_jobs SET lease_id=?,lease_until=clock_timestamp()+interval '30 seconds' WHERE resource_id=?",
-                token, candidate.id());
+        if (candidate.expired()) health.count("reclaimed");
+        db.update("UPDATE monitor_jobs SET worker_id=?,claimed_at=clock_timestamp(),lease_id=?,lease_until=clock_timestamp()+interval '30 seconds' WHERE resource_id=?",
+                health.id, token, candidate.id());
         return new Lease(token, candidate.org(), resources.findById(candidate.id()).orElseThrow(), candidate.credential());
     }
 
-    private record Candidate(UUID id, UUID org, byte[] credential) {}
+    private record Candidate(UUID id, UUID org, byte[] credential, boolean expired) {}
 }

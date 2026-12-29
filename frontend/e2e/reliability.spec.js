@@ -15,8 +15,12 @@ test('authenticated organization receives updates and can filter the reliability
   await page.locator('[autocomplete=current-password]').fill(ENGINE_PASSWORD)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await page.waitForURL((url) => !url.pathname.endsWith('/login'))
+  const events = page.waitForRequest((req) => new URL(req.url()).pathname.endsWith('/events'))
   await page.goto('/organizations')
-  await select(/^Organization$/, ENGINE_ORG)
+  const stream = await events
+  expect(new URL(stream.url()).search).toBe('')
+  expect(Boolean((await stream.headerValue('authorization'))?.startsWith('Bearer '))).toBe(true)
+  await select(/^Organization( |$)/, ENGINE_ORG)
   const panel = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Reliability overview' }) }).last()
   await expect(panel.getByText('Live', { exact: true })).toBeVisible()
   await select(/Project filter/, ENGINE_PROJECT)

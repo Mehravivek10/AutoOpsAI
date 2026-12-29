@@ -2,6 +2,8 @@
 
 AutoOpsAI monitors public websites and JSON APIs. Use it to see when an endpoint goes down, how quickly it responds, and whether a successful API response still contains fresh, valid data.
 
+[Phase 2B worker failover, benchmarks, private Compose lab and restore runbook](docs/PHASE_2B.md)
+
 ## Organization health
 
 Choose **Organization health** on the dashboard and select a workspace. Filter by project, environment and time range to inspect service health, HTTP availability, average and P95 latency, recent failures and incidents. Open a timeline to review transitions. Engineers, administrators and owners can acknowledge or resolve incidents.

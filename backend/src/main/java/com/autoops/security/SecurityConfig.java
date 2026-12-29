@@ -58,7 +58,7 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http, SessionAuthenticator authenticator,
-            AuthRateLimiter rateLimiter,
+            AuthRateLimiter rateLimiter, MetricsAccess metricsAccess,
             @Value("${app.auth.rate.login-limit}") int loginLimit,
             @Value("${app.auth.rate.login-window}") Duration loginWindow,
             @Value("${app.auth.rate.registration-limit}") int registrationLimit,
@@ -90,7 +90,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/billing/webhook").permitAll()
                         .requestMatchers("/ws", "/ws/**", "/actuator/health", "/actuator/health/**",
                                 "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
-                        .requestMatchers("/actuator/prometheus", "/actuator/info").hasRole("OPS")
+                        .requestMatchers(HttpMethod.GET, "/actuator/prometheus").access(metricsAccess)
+                        .requestMatchers("/actuator/info").hasRole("OPS")
                         .requestMatchers("/api/**").hasRole("USER")
                         .anyRequest().denyAll())
                 .addFilterAfter(new AuthRateLimitFilter(rateLimiter, loginLimit, loginWindow,

@@ -1,0 +1,10 @@
+global:
+  scrape_interval: 10s
+  scrape_timeout: 5s
+scrape_configs:
+  - job_name: autoops
+    metrics_path: /actuator/prometheus
+    authorization:
+      credentials_file: /run/secrets/scrape
+    static_configs:
+      - targets: ['backend:8080', 'worker-a:8080', 'worker-b:8080']

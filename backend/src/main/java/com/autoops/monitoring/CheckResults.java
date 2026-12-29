@@ -15,16 +15,18 @@ import java.util.UUID;
 @Service
 public class CheckResults {
     private final JdbcTemplate db;
+    private final WorkerHealth healthMetrics;
     private final MetricPersistenceService metrics;
     private final MonitoringEventPublisher publisher;
     private final DashboardRepository dashboards;
     private final MonitoringLimits limits;
     private final int failureThreshold, recoveryThreshold, maxRetries;
 
-    CheckResults(JdbcTemplate db, MetricPersistenceService metrics, MonitoringEventPublisher publisher,
+    CheckResults(WorkerHealth healthMetrics, JdbcTemplate db, MetricPersistenceService metrics, MonitoringEventPublisher publisher,
                  DashboardRepository dashboards, MonitoringLimits limits, @Value("${app.engine.failures}") int failures,
                  @Value("${app.engine.recovery}") int recovery, @Value("${app.engine.retries}") int retries) {
         if (failures < 1 || recovery < 1 || retries < 0 || retries > 6) throw new IllegalArgumentException("Invalid thresholds");
+        this.healthMetrics=healthMetrics;
         this.db = db;
         this.metrics = metrics;
         this.publisher = publisher;
@@ -45,29 +47,31 @@ public class CheckResults {
         if (db.queryForList("SELECT id FROM resources WHERE id=? AND status='ACTIVE' FOR UPDATE", id).isEmpty()) return false;
         var state = db.query("""
                 SELECT failures,successes,retries,first_failure,clock_timestamp() FROM monitor_jobs
-                WHERE resource_id=? AND organization_id=? AND lease_id=? AND lease_until>clock_timestamp() FOR UPDATE
+                WHERE resource_id=? AND organization_id=? AND lease_id=? AND worker_id=? AND lease_until>clock_timestamp() FOR UPDATE
                 """, (rs,n) -> new State(rs.getInt(1),rs.getInt(2),rs.getInt(3),
-                rs.getObject(4,OffsetDateTime.class),rs.getObject(5,OffsetDateTime.class)),id,lease.org(),lease.token())
+                rs.getObject(4,OffsetDateTime.class),rs.getObject(5,OffsetDateTime.class)),id,lease.org(),lease.token(),healthMetrics.id)
                 .stream().findFirst().orElse(null);
         if (state == null) return false;
         boolean infra = result.statusCode() == 0 || result.error() != null;
         boolean pass = result.success();
         int status = result.statusCode();
         int inserted = db.update("""
-                INSERT INTO monitor_runs(id,organization_id,resource_id,outcome,http_status,latency_ms)
-                VALUES (?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING
-                """, lease.token(), lease.org(), id, infra ? "INFRA" : pass ? "PASS" : "FAIL",
-                infra ? null : status, infra ? null : result.latencyMs());
+                INSERT INTO monitor_runs(id,organization_id,resource_id,outcome,http_status,latency_ms,worker_id,claimed_at,scheduled_at)
+                SELECT lease_id,organization_id,resource_id,?,?,?,worker_id,claimed_at,due_at
+                FROM monitor_jobs WHERE resource_id=? AND lease_id=? ON CONFLICT(id) DO NOTHING
+                """, infra ? "INFRA" : pass ? "PASS" : "FAIL",
+                infra ? null : status, infra ? null : result.latencyMs(),id,lease.token());
         if (inserted == 0) return false;
 
-        int interval = limits.interval(resource.getMonitoringFrequency());
+        double interval = limits.interval(resource.getMonitoringFrequency());
         int retries = 0;
         int failures = state.failures(), successes = state.successes();
         var first = state.firstFailure();
         String health = "UNKNOWN";
         if (infra) {
             if (state.retries() < maxRetries) {
-                interval = Math.min(interval, 2 << state.retries());
+                double cap = Math.min(interval, 2 << state.retries());
+                interval = java.util.concurrent.ThreadLocalRandom.current().nextDouble(cap / 2, cap);
                 retries = state.retries() + 1;
             }
         } else {
@@ -98,12 +102,20 @@ public class CheckResults {
                     event(incident,"FAILED",status);
                     health = "UNAVAILABLE";
                 } else if (failures >= failureThreshold) {
-                    incident = db.queryForObject("""
+                    try {
+                        incident = db.queryForObject("""
                             INSERT INTO monitor_incidents(organization_id,resource_id,service_id,severity,started_at,observations)
                             SELECT ?,r.id,r.service_id,CASE WHEN s.criticality='CRITICAL' THEN 'CRITICAL' ELSE 'HIGH' END,?,?
                             FROM resources r LEFT JOIN catalog_services s ON s.id=r.service_id WHERE r.id=? RETURNING id
                             """,UUID.class,lease.org(),first,failures,id);
-                    event(incident,"OPENED",status);
+                        event(incident,"OPENED",status);
+                        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                            @Override public void afterCommit() { healthMetrics.count("opened"); }
+                        });
+                    } catch (RuntimeException failure) {
+                        healthMetrics.count("incident.errors");
+                        throw failure;
+                    }
                     health = "UNAVAILABLE";
                 }
             }

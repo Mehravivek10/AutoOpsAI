@@ -1,5 +1,7 @@
 # Durable checks and incidents
 
+[V21 operational changes and measured results](PHASE_2B.md) include worker identity, heartbeat, jittered backoff, queue timing and an isolated Compose lab.
+
 Open **Organization health** in the dashboard sidebar and choose a workspace. The reliability view shows checks owned by that workspace. Personal checks appear in the personal workspace. An availability share grants access only through the existing sharing view. It does not transfer a monitor, incidents or credentials.
 
 ## Architecture
@@ -45,7 +47,7 @@ Resource inserts and changes to status, endpoint, check revision, type or interv
 | --- | --- |
 | HTTP 200–399 | Successful synthetic check. Redirects are counted but never followed. |
 | Other completed target HTTP responses | Degraded during the failure streak, then unavailable and one open incident. A critical service produces critical severity, otherwise high. |
-| No trustworthy response, credential failure, timeout, marked proxy error or oversized body | Unknown. Retry infrastructure errors at 2, 4, … seconds capped by the interval and retry limit. These attempts do not count toward availability, advance failure or recovery streaks, or close an incident. |
+| No trustworthy response, credential failure, timeout, marked proxy error or oversized body | Unknown. Retry infrastructure errors with jitter between half and all of the 2, 4, … second cap, limited by the interval and retry count. These attempts do not count toward availability, advance failure or recovery streaks, or close an incident. |
 | Job overdue by over 30 seconds | Unknown on read. No synthetic failure or recovery. |
 | Disabled job | Paused. Existing incidents remain open. |
 

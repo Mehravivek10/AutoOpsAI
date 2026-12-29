@@ -22,6 +22,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
+      RUN_CONTAINER_TESTS: "true"
       ENGINE_TEST_DB: jdbc:postgresql://localhost:5432/autoops
       DB_USER: autoops
       DB_PASSWORD: autoops
@@ -58,7 +59,8 @@ jobs:
     needs: [backend, frontend]
     steps:
       - uses: actions/checkout@v4
-      - run: docker compose -f docker/docker-compose.yml config
+      - run: docker compose -f docker/docker-compose.yml config --quiet
+      - run: docker compose -p opsphase2b -f docker/compose.lab.yml config --quiet
 
       - run: docker compose -f docker/docker-compose.yml -f docker/docker-compose.public.yml config --quiet
         env:

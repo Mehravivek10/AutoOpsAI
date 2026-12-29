@@ -34,7 +34,7 @@ final class OutboundTargets {
     }
 
     URI validate(String value) {
-        if (value == null || value.isBlank()) {
+        if (value == null || value.isBlank() || value.length() > 8192) {
             throw new ValidationException("Invalid resource URL");
         }
         URI target;
@@ -56,7 +56,8 @@ final class OutboundTargets {
             throw new ValidationException("Monitoring only supports HTTP port 80 and HTTPS port 443");
         }
         String normalized = normalizeHost(host);
-        if (normalized.endsWith(".internal") || normalized.endsWith(".local") || normalized.endsWith(".localhost")
+        if (normalized.endsWith(".home.arpa") || normalized.endsWith(".svc") || normalized.endsWith(".intranet")
+                || normalized.endsWith(".internal") || normalized.endsWith(".local") || normalized.endsWith(".localhost")
                 || normalized.equals("localhost") || normalized.matches("[0-9.]+") && !InetAddressUtils.isIPv4(host)) {
             throw new ValidationException("Monitoring requires a public address");
         }
@@ -77,7 +78,12 @@ final class OutboundTargets {
     }
 
     static InetAddress[] resolvePublic(String host) throws UnknownHostException {
-        InetAddress[] addresses = InetAddress.getAllByName(host);
+        return checkedAddresses(InetAddress.getAllByName(host));
+    }
+
+    // Used both at admission and by HttpClient at connection time. Reject a mixed answer in full.
+    static InetAddress[] checkedAddresses(InetAddress[] addresses) throws UnknownHostException {
+        if (addresses.length == 0) throw new UnknownHostException("Empty DNS response");
         for (InetAddress address : addresses) {
             if (!isPublic(address)) {
                 throw new UnknownHostException("Private or special-use monitoring address");
