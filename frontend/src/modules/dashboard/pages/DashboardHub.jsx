@@ -54,6 +54,15 @@ export default function DashboardHub() {
     [row.resourceName, row.resourceType, row.resourceUrl].some((value) => value?.toLowerCase().includes(search.trim().toLowerCase())),
   )
 
+  const loadResourceQuality = useCallback(async (resourceId) => {
+    try {
+      const { data } = await ApiClient.get(API_ENDPOINTS.RESOURCE_QUALITY(resourceId))
+      setResourceQuality(data.data || null)
+    } catch (err) {
+      setError(err.response?.data?.error || 'Failed to load data quality')
+    }
+  }, [])
+
   useEffect(() => {
     const controller = new AbortController()
     ApiClient.get(API_ENDPOINTS.RESOURCES, {

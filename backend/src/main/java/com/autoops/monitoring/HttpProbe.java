@@ -35,6 +35,10 @@ import java.util.concurrent.TimeUnit;
 public class HttpProbe implements AutoCloseable {
     private static final Timeout TIMEOUT = Timeout.ofSeconds(5);
     private static final int MAX_RESPONSE_BYTES = 1_048_576;
+    private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
+            .followRedirects(HttpClient.Redirect.NEVER)
+            .connectTimeout(TIMEOUT)
+            .build();
 
     private final OutboundTargets targets;
     private final CloseableHttpClient client;
