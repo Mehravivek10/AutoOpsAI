@@ -5,29 +5,18 @@ import com.autoops.exception.ValidationException;
 import com.autoops.monitoring.HttpProbe;
 import org.springframework.stereotype.Service;
 
-import java.net.URI;
-
 @Service
 public class ResourceValidationService {
+    private final HttpProbe probe;
 
-    public void validateCreate(ResourceType type, String url) {
-        validateUrl(url);
-        if (type == ResourceType.WEBSITE) {
-            // website must use http or https
-            URI uri = URI.create(url);
-            String scheme = uri.getScheme();
-            if (scheme == null || !(scheme.equalsIgnoreCase("http") || scheme.equalsIgnoreCase("https"))) {
-                throw new ValidationException("Website URL must use http or https");
-            }
-        }
-        if (type == ResourceType.API) {
-            // base URL required
-            validateUrl(url);
-        }
+    public ResourceValidationService(HttpProbe probe) {
+        this.probe = probe;
     }
 
-    private void validateUrl(String url) {
-        if (url == null || url.isBlank()) throw new ValidationException("Invalid URL");
-        HttpProbe.validateTarget(url);
+    public void validateCreate(ResourceType type, String url) {
+        if (type == null) {
+            throw new ValidationException("Resource type is required");
+        }
+        probe.validateTarget(url);
     }
 }

@@ -9,6 +9,11 @@ import java.util.UUID;
 public final class ResourceDTOs {
 
     public static class CreateResourceRequest {
+        private FeedChecks feedChecks;
+
+        public FeedChecks getFeedChecks() { return feedChecks; }
+        public void setFeedChecks(FeedChecks feedChecks) { this.feedChecks = feedChecks; }
+
         private String resourceName;
         private ResourceType resourceType;
         private String resourceUrl;
@@ -28,6 +33,16 @@ public final class ResourceDTOs {
     }
 
     public static class UpdateResourceRequest {
+        private BusinessImpact businessImpact;
+
+        public BusinessImpact getBusinessImpact() { return businessImpact; }
+        public void setBusinessImpact(BusinessImpact businessImpact) { this.businessImpact = businessImpact; }
+
+        private FeedChecks feedChecks;
+
+        public FeedChecks getFeedChecks() { return feedChecks; }
+        public void setFeedChecks(FeedChecks feedChecks) { this.feedChecks = feedChecks; }
+
         private String resourceName;
         private String resourceUrl;
         private Integer monitoringFrequency;
@@ -43,6 +58,16 @@ public final class ResourceDTOs {
     }
 
     public static class ResourceResponse {
+        private BusinessImpact businessImpact;
+
+        public BusinessImpact getBusinessImpact() { return businessImpact; }
+        public void setBusinessImpact(BusinessImpact businessImpact) { this.businessImpact = businessImpact; }
+
+        private FeedChecks feedChecks;
+
+        public FeedChecks getFeedChecks() { return feedChecks; }
+        public void setFeedChecks(FeedChecks feedChecks) { this.feedChecks = feedChecks; }
+
         private UUID id;
         private Long userId;
         private String resourceName;

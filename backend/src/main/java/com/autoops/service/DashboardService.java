@@ -4,7 +4,7 @@ import com.autoops.dto.DashboardDTOs;
 import com.autoops.entity.DashboardEntity;
 import com.autoops.entity.WidgetEntity;
 import com.autoops.exception.ResourceNotFoundException;
-import com.autoops.exception.UnauthorizedException;
+import org.springframework.security.access.AccessDeniedException;
 import com.autoops.mapper.DashboardMapper;
 import com.autoops.repository.DashboardRepository;
 import com.autoops.repository.ResourceRepository;
@@ -37,34 +37,34 @@ public class DashboardService {
 
     public DashboardDTOs.DashboardResponse getById(UUID id, Long userId) {
         DashboardEntity d = dashboardRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Dashboard not found"));
-        if (!d.getUserId().equals(userId)) throw new UnauthorizedException("Not authorized");
+        if (!d.getUserId().equals(userId)) throw new AccessDeniedException("Forbidden");
         return DashboardMapper.toResponse(d);
     }
 
     public List<DashboardDTOs.DashboardResponse> getByResource(UUID resourceId, Long userId) {
         var resource = resourceRepository.findById(resourceId).orElseThrow(() -> new ResourceNotFoundException("Resource not found"));
-        if (!resource.getUserId().equals(userId)) throw new UnauthorizedException("Not authorized");
+        if (!resource.getUserId().equals(userId)) throw new AccessDeniedException("Forbidden");
         return dashboardRepository.findByResourceIdAndUserId(resourceId, userId).stream()
                 .map(DashboardMapper::toResponse).toList();
     }
 
     public List<DashboardDTOs.WidgetResponse> getWidgets(UUID dashboardId, Long userId) {
         DashboardEntity d = dashboardRepository.findById(dashboardId).orElseThrow(() -> new ResourceNotFoundException("Dashboard not found"));
-        if (!d.getUserId().equals(userId)) throw new UnauthorizedException("Not authorized");
+        if (!d.getUserId().equals(userId)) throw new AccessDeniedException("Forbidden");
         List<WidgetEntity> widgets = widgetRepository.findByDashboardId(dashboardId);
         return DashboardMapper.toWidgetResponses(widgets);
     }
 
     public void delete(UUID id, Long userId) {
         DashboardEntity d = dashboardRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Dashboard not found"));
-        if (!d.getUserId().equals(userId)) throw new UnauthorizedException("Not authorized");
+        if (!d.getUserId().equals(userId)) throw new AccessDeniedException("Forbidden");
         monitoringService.stopForResource(d.getResourceId());
         dashboardRepository.delete(d);
     }
 
     public DashboardDTOs.DashboardCreationResponse refresh(UUID dashboardId, Long userId) {
         DashboardEntity d = dashboardRepository.findById(dashboardId).orElseThrow(() -> new ResourceNotFoundException("Dashboard not found"));
-        if (!d.getUserId().equals(userId)) throw new UnauthorizedException("Not authorized");
+        if (!d.getUserId().equals(userId)) throw new AccessDeniedException("Forbidden");
         d.setUpdatedAt(Instant.now());
         dashboardRepository.save(d);
         monitoringService.startForResource(d.getResourceId());
@@ -73,7 +73,7 @@ public class DashboardService {
 
     public DashboardDTOs.DashboardCreationResponse regenerate(UUID dashboardId, Long userId) {
         DashboardEntity d = dashboardRepository.findById(dashboardId).orElseThrow(() -> new ResourceNotFoundException("Dashboard not found"));
-        if (!d.getUserId().equals(userId)) throw new UnauthorizedException("Not authorized");
+        if (!d.getUserId().equals(userId)) throw new AccessDeniedException("Forbidden");
         for (WidgetEntity widget : widgetRepository.findByDashboardId(dashboardId)) {
             widgetRepository.delete(widget);
         }

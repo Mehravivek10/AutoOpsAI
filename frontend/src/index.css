@@ -1,41 +1,74 @@
+@layer theme, base, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities);
+
+@theme inline {
+  --font-sans: var(--ops-font-sans);
+  --font-mono: var(--ops-font-mono);
+  --color-canvas: var(--ops-canvas);
+  --color-panel: var(--ops-panel);
+  --color-rail: var(--ops-rail);
+  --color-sidebar: var(--ops-sidebar);
+  --color-unknown: var(--ops-unknown);
+  --color-edge: var(--ops-edge);
+  --color-ink: var(--ops-ink);
+  --color-muted: var(--ops-muted);
+  --color-action: var(--ops-action);
+  --color-action-ink: var(--ops-action-ink);
+  --color-up: var(--ops-up);
+  --color-warn: var(--ops-warn);
+  --color-down: var(--ops-down);
+}
+
 :root {
-  font-family: Inter, Roboto, Helvetica, Arial, sans-serif;
-  color: #171927;
-  background: #f7f8fc;
+  background: var(--ops-canvas, #fff);
+  color: var(--ops-ink, #09090b);
+  font-family: Inter, system-ui, sans-serif;
   font-synthesis: none;
-  text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  color-scheme: light;
 }
 
-* {
-  box-sizing: border-box;
+html { min-width: 320px; min-height: 100%; }
+body { margin: 0; }
+#root { min-height: 100vh; }
+
+.ops-ui {
+  background: var(--ops-canvas);
+  color: var(--ops-ink);
+  line-height: 1.5;
 }
 
-html {
-  min-width: 320px;
-  min-height: 100%;
-  background: #f7f8fc;
+@layer base {
+  .ops-ui *, .ops-ui *::before, .ops-ui *::after { box-sizing: border-box; border-width: 0; border-style: solid; }
+  .ops-ui :is(h1, h2, h3, p, ul, figure) { margin: 0; }
+  .ops-ui ul { padding: 0; list-style: none; }
+  .ops-ui a { color: inherit; text-decoration: none; }
+  .ops-ui button, .ops-ui input, .ops-ui select { font: inherit; color: inherit; }
+  .ops-ui button { cursor: pointer; }
+  .ops-ui button:disabled { cursor: default; }
+  .ops-ui :focus-visible { outline: 2px solid var(--ops-ink); outline-offset: 3px; }
+  .ops-ui [hidden] { display: none !important; }
 }
 
-body {
-  margin: 0;
-  min-width: 320px;
-  min-height: 100vh;
-  background: #f7f8fc;
+.ops-button {
+  display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
+  min-height: 40px; padding: .5rem .875rem; border: 1px solid var(--ops-control-edge);
+  border-radius: .45rem; background: var(--ops-panel); color: var(--ops-ink);
+  font-size: .8125rem; font-weight: 600; white-space: nowrap; transition: opacity 150ms, border-color 150ms;
 }
-
-#root {
-  min-height: 100vh;
+.ops-ui .ops-button-primary { background: var(--ops-action); color: var(--ops-action-ink); border-color: var(--ops-action); }
+.ops-ui .ops-button:hover { border-color: var(--ops-action); }
+.ops-ui .ops-button-primary:hover { background: var(--ops-action-hover); border-color: var(--ops-action-hover); }
+.ops-ui .ops-button:disabled { opacity: .45; }
+.ops-ui .ops-control {
+  min-height: 36px; border: 1px solid var(--ops-control-edge); border-radius: .4rem;
+  padding: .35rem .6rem; background: var(--ops-canvas);
 }
+.ops-ui .ops-active { background: var(--ops-selected); color: var(--ops-action-hover); border-color: var(--ops-action); }
 
-button,
-input {
-  font-family: inherit;
-}
+@keyframes ops-pulse { 50% { opacity: .38; } }
+.ops-pulse { animation: ops-pulse 2.4s ease-in-out infinite; }
 
-::selection {
-  color: #171927;
-  background: #dedfff;
+@media (prefers-reduced-motion: reduce) {
+  .ops-ui *, .ops-ui *::before, .ops-ui *::after { animation: none !important; transition: none !important; }
 }

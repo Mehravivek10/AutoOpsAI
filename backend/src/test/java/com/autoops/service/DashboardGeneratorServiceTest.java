@@ -5,6 +5,8 @@ import com.autoops.constants.ProgressPercent;
 import com.autoops.dto.DashboardProgressEvent;
 import com.autoops.entity.DashboardEntity;
 import com.autoops.entity.ResourceEntity;
+import com.autoops.events.DashboardEvents;
+import org.springframework.context.ApplicationEventPublisher;
 import com.autoops.entity.User;
 import com.autoops.entity.WidgetEntity;
 import com.autoops.repository.DashboardRepository;
@@ -69,7 +71,8 @@ public class DashboardGeneratorServiceTest {
         // use real strategy via registry
         StrategyRegistry registry = new StrategyRegistry(List.of(new WebsiteDashboardStrategy(mock(com.autoops.monitoring.MonitoringService.class))));
         // inject registry into generator via reflection? easier: create generator instance manually
-        DashboardGeneratorService svc = new DashboardGeneratorService(resourceRepository, dashboardRepository, widgetRepository, registry, widgetGeneratorService, progressPublisher, userRepository);
+        ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+        DashboardGeneratorService svc = new DashboardGeneratorService(resourceRepository, dashboardRepository, widgetRepository, registry, widgetGeneratorService, progressPublisher, userRepository, events);
 
         // dashboardRepository.save should populate id
         doAnswer(invocation -> {
@@ -88,7 +91,7 @@ public class DashboardGeneratorServiceTest {
         }).when(widgetGeneratorService).generateWidgets(any(UUID.class), any());
 
         // run
-        svc.generateForResource(resourceId);
+        svc.generateForResource(resourceId, resource.getUserId());
 
         // capture sequence of published stages
         ArgumentCaptor<DashboardProgressEvent> cap = ArgumentCaptor.forClass(DashboardProgressEvent.class);
@@ -98,22 +101,10 @@ public class DashboardGeneratorServiceTest {
                         && e.getProgressPercentage() == ProgressPercent.RESOURCE_ANALYSIS);
         assertThat(analysisFound).isTrue();
 
-        // we expect at least the first call; verify further calls by total invocation count
-        // verify that final COMPLETED was published
-        // simple verify that publishToUser was called multiple times
-        // we cannot rely on exact order of all calls here due to multiple save steps, but check final event
-
-        // capture all events
-        ArgumentCaptor<DashboardProgressEvent> allCap = ArgumentCaptor.forClass(DashboardProgressEvent.class);
-        // verify at least one call
-        // use mock to get invocation count
-        // For simplicity, assert that a COMPLETED event was sent at some point
-        // We can't easily get all invocations from inOrder; use Mockito to verify publishToUser called at least once with COMPLETED
-        // Instead, call progressPublisher.verify via ArgumentCaptor from mocks
-        // (secondary verification)
-        // Retrieve interactions
-        org.mockito.Mockito.verify(progressPublisher, org.mockito.Mockito.atLeastOnce()).publishToUser(org.mockito.Mockito.eq("owner1"), allCap.capture());
-        boolean completedFound = allCap.getAllValues().stream().anyMatch(e -> e.getCurrentStage() == DashboardGenerationStage.COMPLETED && e.getProgressPercentage() == ProgressPercent.COMPLETED);
-        assertThat(completedFound).isTrue();
+        var completion = ArgumentCaptor.forClass(DashboardEvents.ProgressReady.class);
+        org.mockito.Mockito.verify(events).publishEvent(completion.capture());
+        assertThat(completion.getValue().username()).isEqualTo("owner1");
+        assertThat(completion.getValue().progress().getCurrentStage()).isEqualTo(DashboardGenerationStage.COMPLETED);
+        assertThat(completion.getValue().progress().getProgressPercentage()).isEqualTo(ProgressPercent.COMPLETED);
     }
 }

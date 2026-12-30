@@ -19,6 +19,8 @@ public final class ResourceMapper {
         r.setStatus(e.getStatus());
         r.setCreatedAt(e.getCreatedAt());
         r.setUpdatedAt(e.getUpdatedAt());
+        r.setFeedChecks(e.getFeedChecks());
+        r.setBusinessImpact(e.getBusinessImpact());
         return r;
     }
 

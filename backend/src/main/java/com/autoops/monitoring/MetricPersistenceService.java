@@ -1,6 +1,8 @@
 package com.autoops.monitoring;
 
+import com.autoops.dto.FeedCheckResult;
 import com.autoops.entity.MetricEntity;
+import com.autoops.service.FeedCheckService;
 import com.autoops.repository.MetricRepository;
 import com.autoops.service.DataQualityService;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -16,17 +18,24 @@ public class MetricPersistenceService {
     private final MetricRepository metricRepository;
     private final DataQualityService dataQualityService;
     private final ObjectMapper objectMapper;
+    private final FeedCheckService feedChecks;
 
     public MetricPersistenceService(
             MetricRepository metricRepository,
             DataQualityService dataQualityService,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper, FeedCheckService feedChecks) {
         this.metricRepository = metricRepository;
         this.dataQualityService = dataQualityService;
         this.objectMapper = objectMapper;
+        this.feedChecks = feedChecks;
     }
 
     public MetricEntity persistMetric(Metric metric) {
+        if ("FEED_CHECK_RESULT".equals(metric.getMetricType())) {
+            feedChecks.observe(metric.getResourceId(), (UUID) metric.getMetadata().get("revision"),
+                    (FeedCheckResult) metric.getMetadata().get("result"));
+            return null;
+        }
         if ("SCHEMA_SNAPSHOT".equals(metric.getMetricType())) {
             TreeMap<String, String> schema = objectMapper.convertValue(
                     metric.getMetadata().get("schema"),

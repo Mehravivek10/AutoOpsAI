@@ -9,15 +9,13 @@ import java.util.concurrent.TimeUnit;
 public class WebsiteMonitorTest {
 
     @Test
-    public void monitor_emitsMetrics() {
+    public void monitor_emitsMetrics() throws Exception {
         var r = TestFixtures.sampleWebsiteResource(null, 1L);
-        WebsiteMonitor m = new WebsiteMonitor();
-        // use small interval
-        TestObserver<Metric> to = m.monitor(r, 1).test();
-        // wait for a couple emissions
-        to.awaitCount(3);
-        to.assertValueCount(3);
-        to.dispose();
+        try (var probe = new HttpProbe("", "")) {
+            WebsiteMonitor monitor = new WebsiteMonitor(probe);
+            TestObserver<Metric> observer = monitor.monitor(r, 1).take(3).test();
+            observer.awaitDone(10, TimeUnit.SECONDS).assertValueCount(3).assertComplete();
+        }
     }
 }
 

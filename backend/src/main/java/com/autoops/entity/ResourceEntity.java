@@ -2,7 +2,11 @@ package com.autoops.entity;
 
 import com.autoops.constants.ResourceStatus;
 import com.autoops.constants.ResourceType;
+import com.autoops.dto.FeedChecks;
+import com.autoops.dto.BusinessImpact;
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.LastModifiedDate;
 
@@ -32,6 +36,17 @@ public class ResourceEntity {
 
     @Column(name = "monitoring_frequency")
     private Integer monitoringFrequency = 60;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "feed_checks")
+    private FeedChecks feedChecks;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "business_impact")
+    private BusinessImpact businessImpact;
+
+    @Column(name = "feed_checks_revision")
+    private UUID feedChecksRevision;
 
     @Enumerated(EnumType.STRING)
     private ResourceStatus status = ResourceStatus.PENDING;
@@ -68,6 +83,16 @@ public class ResourceEntity {
 
     public Integer getMonitoringFrequency() { return monitoringFrequency; }
     public void setMonitoringFrequency(Integer monitoringFrequency) { this.monitoringFrequency = monitoringFrequency; }
+
+    public FeedChecks getFeedChecks() { return feedChecks; }
+    public void setFeedChecks(FeedChecks feedChecks) { this.feedChecks = feedChecks; }
+
+    public BusinessImpact getBusinessImpact() { return businessImpact; }
+    public void setBusinessImpact(BusinessImpact businessImpact) { this.businessImpact = businessImpact; }
+
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    public UUID getFeedChecksRevision() { return feedChecksRevision; }
+    public void setFeedChecksRevision(UUID revision) { this.feedChecksRevision = revision; }
 
     public ResourceStatus getStatus() { return status; }
     public void setStatus(ResourceStatus status) { this.status = status; }

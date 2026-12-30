@@ -1,49 +1,55 @@
 # AutoOpsAI
 
-Full-stack resource monitoring and dashboard generation platform.
+AutoOpsAI monitors public websites and JSON APIs. Use it to see when an endpoint goes down, how quickly it responds, and whether a successful API response still contains fresh, valid data.
 
-## Local setup
-Follow the [local development and data guide](docs/LOCAL_SETUP.md) to create the PostgreSQL database, run all three services, connect open JSON data, and inspect persisted metrics.
+## What you can do
 
-## Backend
+- **Monitor endpoints.** Add a public website or API, choose a polling interval, and inspect availability, latency, HTTP status, and numeric JSON fields.
+- **Catch silent feed failures.** Configure a source timestamp or required JSON fields. The monitor records when a feed fails, when the failure changes, and when a passing poll confirms recovery.
+- **Explore history.** The workspace overview uses real account-owned data for the selected range. The metric explorer provides recent samples and time-range history. The workspace requires an account.
+- **Connect public data.** Use presets for Open-Meteo, USGS, GitHub, and World Bank, or enter your own eligible public URL. The shared live catalog polls independently of account-owned monitors.
+- **Manage subscriptions.** Enable Stripe Checkout and the customer portal to offer paid monitoring tiers.
+
+## Quick start
+
+From the repository root, start PostgreSQL, Spring Boot, and the Nginx-hosted frontend with Docker Compose. The images build the backend and frontend from source.
+
 ```bash
-cd backend
-./mvnw spring-boot:run
+docker compose -f docker/docker-compose.yml up -d --build
 ```
-Configure PostgreSQL with `DB_URL`, `DB_USER`, and `DB_PASSWORD`. Flyway applies schema migrations on startup.
-For deployments outside localhost, set `VITE_API_BASE_URL` to the browser-reachable backend URL and `APP_CORS_ALLOWED_ORIGINS` to a comma-separated list of trusted frontend origins. The Docker frontend image consumes `VITE_API_BASE_URL` at build time.
 
-## Connecting real data
-AutoOps monitors public HTTP/JSON endpoints and stores endpoint health plus numeric JSON values in PostgreSQL. Create an account, open **Add resource**, select a preset, and connect it. Metrics begin collecting when the resource is created; polling frequency is configurable (minimum 10 seconds).
+Open [AutoOpsAI on localhost](http://localhost:4173), then sign in or redeem a beta invitation at [/register](http://localhost:4173/register). Run the [operator setup](docs/PRIVATE_BETA.md) to issue an invitation. Use **Integrations** to connect an API preset, wait for the first poll, and open the monitor to inspect its metrics and feed checks.
 
-Public API examples:
-- [Open-Meteo](https://open-meteo.com/en/docs): live weather observations/forecast; the Delhi preset is available in onboarding. Review its attribution and usage terms before production use.
-- [GitHub REST API](https://docs.github.com/en/rest): public repository metadata; unauthenticated requests are rate limited.
-- [REST Countries](https://restcountries.com/): country metadata, including population and area.
-- [World Bank Open Data API](https://datahelpdesk.worldbank.org/knowledgebase/articles/889392): country indicators such as population and GDP, including the India population preset in onboarding.
+```bash
+curl -fsS http://localhost:8080/actuator/health
+```
 
-The current connector stores numeric JSON values as `DATA_*` metric rows, with their JSON path, source URL, and unit in metadata. Health metrics are stored separately. Read them with authenticated endpoints:
-`GET /api/metrics/resource/{resourceId}` and `GET /api/metrics/resource/{resourceId}/summary`.
-API resources also expose freshness and schema-change details at `GET /api/metrics/resource/{resourceId}/quality`. The first valid JSON response establishes a schema baseline; later added, removed, or type-changed fields are recorded as data-quality events.
-
-For downloaded CSV or larger historical datasets, add a dedicated import pipeline rather than registering the file URL as a monitor; CSV ingestion is not implemented yet.
-Metric retention is not configured yet, so monitoring data currently accumulates until removed manually. Before production use, define a retention/archival policy and automate cleanup or partitioning based on the expected data volume.
+For direct development, use Java 21, PostgreSQL 16 or newer, and Node.js 22. Follow the [local setup guide](docs/LOCAL_SETUP.md) for database credentials, Flyway migrations, and the Vite and Spring Boot commands. The [controlled feed demo](docs/FEED_CHECK_DEMO.md) shows a stale response, a field failure, and recovery while the API still returns HTTP 200.
 
 ## Architecture
-- [High-Level Design](docs/architecture/AutoOpsAI-HLD.png)
-- [Low-Level Design](docs/architecture/AutoOpsAI-LLD.png)
 
-## Frontend
-```bash
-cd frontend
-npm install
-npm run dev
-```
+[Private beta runbook](docs/PRIVATE_BETA.md) · [Organizations and roles](docs/ORGANIZATIONS.md) · [SaaS migration audit and plan](docs/SAAS_MIGRATION.md)
 
-## Docker
-Build the backend jar first, then run the stack:
-```bash
-cd backend && ./mvnw clean package -DskipTests
-cd ..
-docker compose -f docker/docker-compose.yml up --build
-```
+React, Vite, Tailwind CSS, and MUI provide the frontend. A modular Spring Boot application handles authentication, monitoring, time-range reads, and billing. RxJava schedules resource probes. PostgreSQL stores accounts, metric history, and incident evidence. Flyway manages the schema. The public Compose overlay routes probe traffic through Squid.
+
+| Document | What it covers |
+| --- | --- |
+| [High-level design](docs/HLD.md) · [PNG](docs/architecture/AutoOpsAI-HLD-current.png) | Components, deployment topology, trust boundaries, and design trade-offs |
+| [Low-level design](docs/LLD.md) · [PNG](docs/architecture/AutoOpsAI-LLD-current.png) | Authentication, monitoring lifecycle, API contracts, storage, and time bucketing |
+| [Stripe architecture](docs/PAYMENT_ARCHITECTURE.md) · [HLD PNG](docs/architecture/AutoOpsAI-Stripe-HLD.png) · [LLD PNG](docs/architecture/AutoOpsAI-Stripe-LLD.png) | Checkout, webhooks, subscription reconciliation, and plan limits |
+| [Project guide](docs/PROJECT_GUIDE.md) · [Interview guide](docs/INTERVIEW_PREP.md) | Data sources, walkthrough, and interview demo |
+
+## Account data and monitoring limits
+
+PostgreSQL holds usernames, BCrypt password hashes, roles, and session IDs in `users`. It stores refresh-token digests and expiry in `refresh_tokens`. Accounts own their monitor configurations and workspace data. The browser holds its access token in memory and receives the refresh credential in an HttpOnly cookie.
+
+Starter defaults to **20 saved monitors**, **10 active monitors**, and a **30-second minimum polling interval**. Limits are deployment-configurable. The maximum history query spans **30 days**. Metric and incident-event retention also defaults to **30 days** and is configured separately. See the [low-level design](docs/LLD.md) for storage and retention details.
+
+## Deployment and billing
+
+- [Public deployment](docs/PUBLIC_DEPLOYMENT.md) covers the isolated Compose overlay, host TLS reverse proxy, trusted client IP handoff, egress restrictions, quotas, and retention. Use the [.env example](.env.example) as a configuration reference.
+- [Stripe setup](docs/BILLING.md) covers test-mode credentials, recurring Price IDs, the customer portal, and signed webhook delivery. Start with Stripe test mode.
+
+## Checks
+
+Run backend tests from `backend` with `./mvnw test`. Run `npm ci`, `npm run lint`, `npm test`, and `npm run build` from `frontend`. The [CI workflow](.github/workflows/ci.yml) provisions PostgreSQL for backend tests and checks both Compose configurations.

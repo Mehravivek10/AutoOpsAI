@@ -1,26 +1,15 @@
-// Centralized palette values for Material UI theme
-const palette = {
-  primary: {
-    main: '#5b5bd6',
-    dark: '#4848b8',
-    light: '#eeeeff',
-    contrastText: '#ffffff',
-  },
-  secondary: {
-    main: '#7c3aed',
-  },
-  divider: '#e8eaf0',
-  background: {
-    default: '#f7f8fc',
-    paper: '#ffffff',
-  },
-  text: {
-    primary: '#171927',
-    secondary: '#697086',
-  },
-  success: { main: '#22a06b' },
-  warning: { main: '#d97706' },
-  error: { main: '#dc4c64' },
+export const porcelainOrchid = {
+  mode: 'light',
+  primary: { main: '#98159d', light: '#c76bcd', dark: '#7e1285', contrastText: '#ffffff' },
+  divider: '#e3dfe5',
+  background: { default: '#f8f8f6', paper: '#ffffff', rail: '#f8f8f6', sidebar: '#fbfafc' },
+  controlBorder: '#85818a',
+  chart: { latency: '#245bc4', volume: '#08796b', tail: '#7143b5', errors: '#a92d5e' },
+  text: { primary: '#242124', secondary: '#747174' },
+  action: { hover: '#f5eff8', selected: '#efe5f6' },
+  success: { main: '#198754', contrastText: '#ffffff' },
+  warning: { main: '#b7791f', contrastText: '#242124' },
+  error: { main: '#c93c4b', contrastText: '#ffffff' },
+  info: { main: '#58535d', contrastText: '#ffffff' },
+  unknown: '#85818a',
 }
-
-export default palette
